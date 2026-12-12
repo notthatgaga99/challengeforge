@@ -57,22 +57,35 @@ def get_uow(
 async def get_current_user(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
+    settings: Settings = Depends(get_app_settings),
     x_user_id: str | None = Depends(USER_HEADER),
 ) -> CurrentUser:
-    raw = x_user_id or request.cookies.get("cf_user_id")
-    if not raw:
-        raise Unauthenticated("Missing development identity. Send X-User-Id.")
-    try:
-        from uuid import UUID
+    from challengeforge.identity.passwords import SESSION_COOKIE
+    from challengeforge.identity.sessions import SessionRepository
 
-        user_id = UUID(raw)
-    except ValueError as exc:
-        raise Unauthenticated("Invalid X-User-Id.") from exc
-    with timed_stage("identity"):
-        user = await UserRepository(session).get(user_id)
-    if user is None:
-        raise Unauthenticated("Unknown development user.")
-    return CurrentUser.from_user(user)
+    token = request.cookies.get(SESSION_COOKIE)
+    if token:
+        with timed_stage("identity"):
+            user = await SessionRepository(session).user_for_token(token)
+        if user is None:
+            raise Unauthenticated("Sign in required.")
+        return CurrentUser.from_user(user)
+
+    # Load experiments may still pass a user id. The product path does not.
+    if settings.auth_allow_user_header and x_user_id:
+        try:
+            from uuid import UUID
+
+            user_id = UUID(x_user_id)
+        except ValueError as exc:
+            raise Unauthenticated("Invalid X-User-Id.") from exc
+        with timed_stage("identity"):
+            user = await UserRepository(session).get(user_id)
+        if user is None:
+            raise Unauthenticated("Unknown development user.")
+        return CurrentUser.from_user(user)
+
+    raise Unauthenticated("Sign in required.")
 
 
 def hackathon_service(uow: UnitOfWork = Depends(get_uow)) -> HackathonService:

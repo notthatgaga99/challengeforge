@@ -5,7 +5,27 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Criteria rubric (current)
+## Server sessions (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** an httpOnly session cookie after a password check |
+| What changed | `X-User-Id` and `cf_user_id` no longer establish identity |
+| Concepts learned | The client must not choose the subject of tenancy and rate limits; store a token hash, not the token |
+| Alternatives understood | Header identity · JWT in local storage · server session |
+| Evidence | ADR 0024, `identity/sessions.py`, tests |
+| Dev sign-in | Seeded users, password `dev`. Load experiments may set `AUTH_ALLOW_USER_HEADER=true` |
+
+Suggested interview prompts:
+
+1. Why is the session token hashed in the database?  
+2. Why does an httpOnly cookie beat a user id in local storage?  
+3. What still has to be true before this is production authentication?  
+4. Why can a signed-in request ignore `X-User-Id`?
+
+---
+
+## Criteria rubric
 
 | Field | Entry |
 |---|---|

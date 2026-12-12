@@ -13,6 +13,9 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://challengeforge:challengeforge@localhost:5432/challengeforge"
     )
     artifact_root: Path = Path("./data/artifacts")
+    # ADR 0024. Header identity is off unless a load experiment opts in.
+    auth_allow_user_header: bool = False
+    auth_session_days: int = Field(default=7, ge=1, le=30)
     # ADR 0022: filesystem is the laptop default; s3 is the same protocol.
     artifact_backend: Literal["filesystem", "s3"] = "filesystem"
     artifact_s3_bucket: str | None = None

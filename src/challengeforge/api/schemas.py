@@ -144,6 +144,11 @@ class OrganizerEvaluationQueueResponse(EvaluationBacklogResponse):
     worker_capacity: int
 
 
+class SessionCreateRequest(BaseModel):
+    user_id: UUID
+    password: str = Field(min_length=1, max_length=200)
+
+
 class UserResponse(BaseModel):
     id: UUID
     display_name: str

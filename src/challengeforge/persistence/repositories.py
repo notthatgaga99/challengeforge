@@ -61,6 +61,14 @@ class UserRepository:
         result = await self.session.execute(select(UserRow).order_by(UserRow.display_name))
         return [user_to_domain(row) for row in result.scalars().all()]
 
+    async def authenticate(self, user_id: UUID, password: str) -> User | None:
+        from challengeforge.identity.passwords import verify_password
+
+        row = await self.session.get(UserRow, user_id)
+        if row is None or not verify_password(password, row.password_hash):
+            return None
+        return user_to_domain(row)
+
 
 class HackathonRepository:
     def __init__(self, session: AsyncSession) -> None:

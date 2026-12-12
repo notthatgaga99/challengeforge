@@ -17,10 +17,9 @@ const CF = {
   async api(path, options = {}) {
     const headers = {
       "Content-Type": "application/json",
-      "X-User-Id": localStorage.getItem("cf_user_id") || "",
       ...(options.headers || {}),
     };
-    const response = await fetch(path, { ...options, headers });
+    const response = await fetch(path, { ...options, headers, credentials: "same-origin" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data.error?.message || `Request failed (${response.status})`;
@@ -31,14 +30,23 @@ const CF = {
   },
 };
 
+async function signIn(userId) {
+  const response = await fetch("/api/v1/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ user_id: userId, password: "dev" }),
+  });
+  if (!response.ok) {
+    throw new Error("Sign-in failed");
+  }
+  localStorage.setItem("cf_user_id", userId);
+}
+
 async function boot() {
   const users = await fetch("/api/v1/dev/users").then((r) => r.json());
   const select = document.getElementById("user-switcher");
   const stored = localStorage.getItem("cf_user_id") || users[0]?.id;
-  if (stored) {
-    localStorage.setItem("cf_user_id", stored);
-    document.cookie = `cf_user_id=${stored}; path=/`;
-  }
   select.innerHTML = users
     .map(
       (u) =>
@@ -46,14 +54,23 @@ async function boot() {
     )
     .join("");
   select.addEventListener("change", () => {
-    localStorage.setItem("cf_user_id", select.value);
-    document.cookie = `cf_user_id=${select.value}; path=/`;
-    location.reload();
+    signIn(select.value)
+      .then(() => location.reload())
+      .catch((error) => CF.banner(error.message, true));
   });
   try {
     CF.currentUser = await CF.api("/api/v1/me");
   } catch {
-    CF.currentUser = null;
+    if (stored) {
+      try {
+        await signIn(stored);
+        CF.currentUser = await CF.api("/api/v1/me");
+      } catch {
+        CF.currentUser = null;
+      }
+    } else {
+      CF.currentUser = null;
+    }
   }
   document.dispatchEvent(new Event("cf:ready"));
 }

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import os
 import socket
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -109,8 +111,58 @@ async def app(tmp_path: Path, database_url: str):
     await dispose_engine()
 
 
+class HeaderSessionTransport(httpx.AsyncBaseTransport):
+    """Turn a test's X-User-Id into a real session cookie.
+
+    The application never sees the header. Each request signs in as that user
+    with the seeded development password, then forwards the cookie only.
+    """
+
+    def __init__(self, app) -> None:
+        try:
+            self._inner = ASGITransport(app=app, lifespan="off")
+        except TypeError:
+            self._inner = ASGITransport(app=app)
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = await request.aread()
+        user_id = request.headers.get("x-user-id")
+        headers = {
+            key: value
+            for key, value in request.headers.items()
+            if key.lower() not in {"x-user-id", "content-length"}
+        }
+        if user_id:
+            login = httpx.Request(
+                "POST",
+                request.url.copy_with(path="/api/v1/sessions", query=None),
+                headers={"content-type": "application/json"},
+                content=json.dumps(
+                    {"user_id": user_id, "password": "dev"}
+                ).encode(),
+            )
+            logged_in = await self._inner.handle_async_request(login)
+            if logged_in.status_code != 200:
+                return logged_in
+            set_cookie = logged_in.headers.get("set-cookie", "")
+            headers["cookie"] = set_cookie.split(";", 1)[0]
+        forwarded = httpx.Request(
+            request.method, request.url, headers=headers, content=body
+        )
+        return await self._inner.handle_async_request(forwarded)
+
+
 @pytest.fixture
 async def client(app) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(
+        transport=HeaderSessionTransport(app), base_url="http://test"
+    ) as ac:
+        yield ac
+
+
+@pytest.fixture
+async def raw_client(app) -> AsyncIterator[AsyncClient]:
+    """Client that does not translate X-User-Id. Use for session tests."""
     try:
         transport = ASGITransport(app=app, lifespan="off")
     except TypeError:

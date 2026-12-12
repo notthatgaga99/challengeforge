@@ -73,7 +73,7 @@ Versioned under `/api/v1`. Resources:
 - Submissions are created under a challenge. Organizers list by challenge; participants list by user.
 - Organizers close a published challenge with `POST /challenges/{id}/close`.
 
-Identity is **not** mixed into resource URLs except `GET /users/{id}/submissions`. The actor is `X-User-Id` today; a future auth middleware should still produce `CurrentUser`.
+Identity is **not** mixed into resource URLs except `GET /users/{id}/submissions`. The actor is a server session (`cf_session`, ADR 0024). Handlers still receive `CurrentUser`. `X-User-Id` is ignored unless `AUTH_ALLOW_USER_HEADER=true` (load experiments).
 
 Idempotency is applied **only** to submission create (`Idempotency-Key`).
 
