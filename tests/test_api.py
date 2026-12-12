@@ -204,6 +204,69 @@ async def test_match_terms_round_trip_and_draft_replace(client):
     assert locked.status_code == 422
 
 
+async def test_rubric_preview_scores_a_sample_without_storing_it(client):
+    preview = await client.post(
+        "/api/v1/organizer/rubric-preview",
+        headers=organizer_headers(),
+        json={
+            "evaluation_criteria": [
+                {
+                    "name": "Retry",
+                    "description": "Shown to participants.",
+                    "weight": 1,
+                    "match_terms": ["retry"],
+                },
+                {
+                    "name": "Logging",
+                    "description": "Shown to participants.",
+                    "weight": 3,
+                    "match_terms": ["structured log"],
+                },
+            ],
+            "sample": "The client retries failed calls.",
+        },
+    )
+    assert preview.status_code == 200
+    body = preview.json()
+    assert body["score"] == 25
+    by_name = {row["name"]: row for row in body["criteria"]}
+    assert by_name["Retry"]["matched"] == ["retry"]
+    assert by_name["Logging"]["missing"] == ["structured log"]
+    assert "id" not in body
+    denied = await client.post(
+        "/api/v1/organizer/rubric-preview",
+        headers=participant_headers(),
+        json={
+            "evaluation_criteria": [
+                {
+                    "name": "Retry",
+                    "description": "Shown to participants.",
+                    "weight": 1,
+                    "match_terms": ["retry"],
+                }
+            ],
+            "sample": "retries",
+        },
+    )
+    assert denied.status_code == 403
+    too_long = await client.post(
+        "/api/v1/organizer/rubric-preview",
+        headers=organizer_headers(),
+        json={
+            "evaluation_criteria": [
+                {
+                    "name": "Retry",
+                    "description": "Shown to participants.",
+                    "weight": 1,
+                    "match_terms": ["retry"],
+                }
+            ],
+            "sample": "a" * 200_001,
+        },
+    )
+    assert too_long.status_code == 422
+
+
 async def test_rubric_term_preview_uses_the_description_when_terms_are_blank(client):
     preview = await client.post(
         "/api/v1/organizer/rubric-terms",

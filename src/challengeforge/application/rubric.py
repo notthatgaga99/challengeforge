@@ -79,7 +79,11 @@ class RubricResult:
         }
 
 
-def artifact_text(data: bytes | None, *, max_chars: int = 200_000) -> str:
+# Same ceiling as a stored artifact. A dry-run must not accept a larger text.
+ARTIFACT_TEXT_MAX_CHARS = 200_000
+
+
+def artifact_text(data: bytes | None, *, max_chars: int = ARTIFACT_TEXT_MAX_CHARS) -> str:
     """Readable text, or empty when the blob is missing or binary."""
     if not data:
         return ""
@@ -171,6 +175,12 @@ def preview_scored_terms(
     if authored:
         return authored
     return terms_for(name, description)
+
+
+def score_sample(sample: str, criteria: Sequence[EvaluationCriterion]) -> RubricResult:
+    """Score pasted text with the same rules as an artifact. Nothing is stored."""
+    encoded = (sample or "").encode("utf-8")
+    return score_rubric(artifact_text(encoded), criteria)
 
 
 def score_rubric(text: str, criteria: Sequence[EvaluationCriterion]) -> RubricResult:

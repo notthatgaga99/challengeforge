@@ -23,6 +23,11 @@
     <label>Specification <textarea name="specification" required rows="8"></textarea></label>
     <div id="criteria-list"></div>
     <button id="add-criterion" type="button" class="secondary">Add criterion</button>
+    <label>Try a write-up
+      <textarea id="create-sample" rows="4" placeholder="Paste a sample. Nothing is saved."></textarea>
+    </label>
+    <button id="create-preview" type="button" class="secondary">Score this sample</button>
+    <div id="create-preview-result"></div>
     <button type="submit">Create challenge</button>
   </form>
 
@@ -37,6 +42,11 @@
       <label>Specification <textarea name="specification" required rows="6"></textarea></label>
       <div id="edit-criteria-list"></div>
       <button id="edit-add-criterion" type="button" class="secondary">Add criterion</button>
+      <label>Try a write-up
+        <textarea id="edit-sample" rows="4" placeholder="Paste a sample. Nothing is saved."></textarea>
+      </label>
+      <button id="edit-preview" type="button" class="secondary">Score this sample</button>
+      <div id="edit-preview-result"></div>
       <button type="submit">Save rubric</button>
     </form>
   </div>
@@ -161,6 +171,40 @@
       document.getElementById("edit-add-criterion"),
     );
 
+    function renderPreview(result) {
+      const lines = (result.criteria || []).map((row) => {
+        const matched = row.matched || [];
+        const missing = row.missing || [];
+        const total = matched.length + missing.length;
+        const gap = missing.length
+          ? ` Missing: ${missing.map((term) => CF.esc(term)).join(", ")}.`
+          : "";
+        return `<li><strong>${CF.esc(row.name)}</strong> (weight ${row.weight}) ${matched.length}/${total}.${gap}</li>`;
+      }).join("");
+      return `<p><strong>${result.score}/100</strong> on this sample. Nothing was saved.</p><ul>${lines}</ul>`;
+    }
+
+    async function scoreSample(editor, sampleId, resultId) {
+      const evaluation_criteria = editor.read();
+      if (!evaluation_criteria.length || evaluation_criteria.some((item) => !item.name || !item.description)) {
+        CF.banner("Each criterion needs a name and a description before a sample can be scored.", true);
+        return;
+      }
+      const result = await CF.api("/api/v1/organizer/rubric-preview", {
+        method: "POST",
+        body: JSON.stringify({
+          evaluation_criteria,
+          sample: document.getElementById(sampleId).value,
+        }),
+      });
+      document.getElementById(resultId).innerHTML = renderPreview(result);
+    }
+
+    document.getElementById("create-preview").onclick = () =>
+      scoreSample(criteriaEditor, "create-sample", "create-preview-result");
+    document.getElementById("edit-preview").onclick = () =>
+      scoreSample(rubricEditor, "edit-sample", "edit-preview-result");
+
     document.getElementById("hackathon-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const data = Object.fromEntries(new FormData(ev.target).entries());
@@ -193,6 +237,7 @@
       CF.banner("Challenge created as draft.");
       ev.target.reset();
       criteriaEditor.reset();
+      document.getElementById("create-preview-result").replaceChildren();
       await refreshSelects();
     });
 
@@ -202,6 +247,7 @@
       const challenge = await CF.api(`/api/v1/challenges/${id}`);
       document.querySelector("#rubric-form [name=specification]").value = challenge.specification.body;
       rubricEditor.load(challenge.evaluation_criteria);
+      document.getElementById("edit-preview-result").replaceChildren();
       document.getElementById("rubric-form").hidden = false;
     };
     document.getElementById("rubric-form").addEventListener("submit", async (ev) => {

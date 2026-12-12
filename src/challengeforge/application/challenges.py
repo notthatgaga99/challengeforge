@@ -1,13 +1,18 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from challengeforge.application import UnitOfWork, require_non_empty, require_organizer
-from challengeforge.application.rubric import normalize_match_terms
+from challengeforge.application.rubric import (
+    RubricResult,
+    normalize_match_terms,
+    score_sample,
+)
 from challengeforge.domain.enums import ChallengeStatus, HackathonStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied, ValidationFailed
 from challengeforge.domain.models import (
     MAX_CRITERION_WEIGHT,
     MAX_EVALUATION_CRITERIA,
     Challenge,
+    EvaluationCriterion,
     Submission,
 )
 from challengeforge.identity import CurrentUser
@@ -150,6 +155,29 @@ class ChallengeService:
         )
         await self.uow.session.commit()
         return updated
+
+    def preview_rubric(
+        self,
+        actor: CurrentUser,
+        criteria: list[tuple[str, str, int, tuple[str, ...]]],
+        sample: str,
+    ) -> RubricResult:
+        """Same score a submission would get. No challenge, submission, or evaluation row."""
+        require_organizer(actor)
+        parsed = self._validated_criteria(criteria)
+        if not parsed:
+            raise ValidationFailed("A rubric preview needs at least one evaluation criterion.")
+        drafted = [
+            EvaluationCriterion(
+                id=uuid4(),
+                name=name,
+                description=description,
+                weight=weight,
+                match_terms=match_terms,
+            )
+            for name, description, weight, match_terms in parsed
+        ]
+        return score_sample(sample, drafted)
 
     def _validated_criteria(
         self, criteria: list[tuple[str, str, int, tuple[str, ...]]]

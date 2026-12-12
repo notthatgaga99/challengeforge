@@ -16,10 +16,12 @@ from challengeforge.api.routes.hackathons import serialize_challenge
 from challengeforge.api.schemas import (
     ChallengeResponse,
     ChallengeRubricUpdateRequest,
+    CriterionScoreResponse,
+    RubricPreviewRequest,
+    RubricPreviewResponse,
     RubricTermsRequest,
     RubricTermsResponse,
     EvaluationBacklogResponse,
-    CriterionScoreResponse,
     EvaluationResponse,
     LeaderboardEntryResponse,
     LeaderboardResponse,
@@ -185,6 +187,34 @@ async def preview_rubric_terms(
         scored_terms=list(
             preview_scored_terms(payload.name, payload.description, payload.match_terms)
         )
+    )
+
+
+@router.post("/organizer/rubric-preview", response_model=RubricPreviewResponse)
+async def preview_rubric(
+    payload: RubricPreviewRequest,
+    actor: CurrentUser = Depends(get_current_user),
+    service: ChallengeService = Depends(challenge_service),
+) -> RubricPreviewResponse:
+    result = service.preview_rubric(
+        actor,
+        [
+            (c.name, c.description, c.weight, tuple(c.match_terms))
+            for c in payload.evaluation_criteria
+        ],
+        payload.sample,
+    )
+    return RubricPreviewResponse(
+        score=result.score,
+        criteria=[
+            CriterionScoreResponse(
+                name=line.name,
+                weight=line.weight,
+                matched=list(line.matched),
+                missing=list(line.missing),
+            )
+            for line in result.criteria
+        ],
     )
 
 

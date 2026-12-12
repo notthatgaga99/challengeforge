@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Authored match terms (current)
+## Rubric dry-run (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** a sample score that calls the artifact scorer and stores nothing |
+| What the user sees | Paste a write-up on the criterion form and read the same matched and missing terms a submission would get |
+| Concepts learned | A preview that can drift from the worker is a second product. The cap is the artifact cap so the sample cannot outgrow a real submission |
+| Alternatives understood | Score on save · queue a fake submission · a separate preview model |
+| Evidence | `POST /api/v1/organizer/rubric-preview`, `score_sample`, tests |
+| Unchanged | Published rubrics stay fixed. The dry-run is not an evaluation |
+
+---
+
+## Authored match terms
 
 | Field | Entry |
 |---|---|

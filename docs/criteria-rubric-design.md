@@ -24,6 +24,10 @@ the challenge, so the leaderboard could not be explained.
    no text, so every term is missing and the score is 0.
 7. Progressive and synthetic experiment modes keep their own scores.
 8. A draft rubric can be replaced. A published rubric stays fixed.
+9. An organizer can score a pasted sample against the terms currently on
+   the form. That call uses the artifact scorer, stores nothing, and cannot
+   change a leaderboard. The sample is capped at the same 200,000 characters
+   as an artifact.
 
 ## 3. How criteria are defined
 

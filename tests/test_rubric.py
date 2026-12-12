@@ -11,6 +11,7 @@ from challengeforge.application.rubric import (
     artifact_text,
     public_criteria,
     score_rubric,
+    score_sample,
 )
 from challengeforge.config import Settings
 from challengeforge.domain.models import EvaluationCriterion
@@ -91,6 +92,20 @@ def test_phrase_accepts_a_plural_inside_the_phrase():
     result = score_rubric("The service writes structured logs.", [criterion])
     assert result.score == 100
     assert result.criteria[0].matched == ("structured log",)
+
+
+def test_sample_uses_the_same_score_as_an_artifact():
+    criterion = EvaluationCriterion(
+        id=uuid4(),
+        name="Retry",
+        description="Not the answer key.",
+        weight=1,
+        match_terms=("retry",),
+    )
+    sample = "The client retries failed calls."
+    assert score_sample(sample, [criterion]).score == score_rubric(sample, [criterion]).score
+    assert score_sample(sample, [criterion]).score == 100
+    assert score_sample("\x00binary", [criterion]).score == 0
 
 
 def test_missing_or_binary_artifact_scores_zero():

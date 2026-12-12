@@ -70,6 +70,13 @@ class RubricTermsResponse(BaseModel):
     scored_terms: list[str]
 
 
+class RubricPreviewRequest(BaseModel):
+    evaluation_criteria: list[EvaluationCriterionRequest] = Field(
+        min_length=1, max_length=MAX_EVALUATION_CRITERIA
+    )
+    sample: str = Field(default="", max_length=200_000)
+
+
 class ChallengeSpecificationResponse(BaseModel):
     body: str
     created_at: datetime
@@ -124,6 +131,13 @@ class CriterionScoreResponse(BaseModel):
     weight: int
     matched: list[str]
     missing: list[str]
+
+
+class RubricPreviewResponse(BaseModel):
+    """Dry-run breakdown. Not an evaluation and not a leaderboard score."""
+
+    score: int
+    criteria: list[CriterionScoreResponse]
 
 
 class EvaluationResponse(BaseModel):
