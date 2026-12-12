@@ -78,6 +78,21 @@
     }
   }
 
+  function renderCriteria(ev) {
+    const rows = Array.isArray(ev.criteria) ? ev.criteria : [];
+    if (!rows.length) return "";
+    const items = rows.map((row) => {
+      const matched = Array.isArray(row.matched) ? row.matched : [];
+      const missing = Array.isArray(row.missing) ? row.missing : [];
+      const total = matched.length + missing.length;
+      const gap = missing.length
+        ? `Missing: ${missing.map((term) => CF.esc(term)).join(", ")}`
+        : "All criterion terms appear in the artifact.";
+      return `<li><strong>${CF.esc(row.name)}</strong> (weight ${CF.esc(row.weight)}): ${matched.length}/${total}. ${gap}</li>`;
+    });
+    return `<ul class="criteria">${items.join("")}</ul>`;
+  }
+
   function evaluationHtml(ev) {
     const accepted = `<p class="eval-line ok">✓ Submission received</p>`;
     if (ev.status === "queued") {
@@ -110,6 +125,7 @@
         ${accepted}
         <p class="eval-status succeeded">🟢 Complete</p>
         <p class="score">Score: ${CF.esc(ev.score)} / 100</p>
+        ${renderCriteria(ev)}
         <p class="hint">Completed ${CF.esc(ev.completed_at || "")}</p>
       `;
     }

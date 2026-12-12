@@ -92,6 +92,15 @@ class SubmissionResponse(BaseModel):
     estimated_wait_seconds: float | None = None
 
 
+class CriterionScoreResponse(BaseModel):
+    """One weighted criterion after rubric scoring."""
+
+    name: str
+    weight: int
+    matched: list[str]
+    missing: list[str]
+
+
 class EvaluationResponse(BaseModel):
     """Participant-facing evaluation state."""
 
@@ -102,6 +111,7 @@ class EvaluationResponse(BaseModel):
     estimated_wait_seconds: float | None = None
     estimate_is_approximate: bool = True
     score: int | None = None
+    criteria: list[CriterionScoreResponse] = Field(default_factory=list)
     failure_message: str | None = None
     created_at: datetime
     started_at: datetime | None = None

@@ -8,6 +8,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from challengeforge.application import UnitOfWork, require_organizer
+from challengeforge.application.rubric import CriterionBreakdown, public_criteria
 from challengeforge.domain.enums import EvaluationStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied
 from challengeforge.domain.models import Evaluation, Submission
@@ -54,6 +55,7 @@ class ParticipantEvaluationView:
     estimated_wait_seconds: float | None
     estimate_is_approximate: bool
     score: int | None
+    criteria: tuple[CriterionBreakdown, ...]
     failure_message: str | None
     created_at: datetime
     started_at: datetime | None
@@ -126,6 +128,11 @@ class EvaluationService:
                 evaluation.score
                 if evaluation.status == EvaluationStatus.SUCCEEDED
                 else None
+            ),
+            criteria=(
+                public_criteria(evaluation.result_metadata)
+                if evaluation.status == EvaluationStatus.SUCCEEDED
+                else ()
             ),
             failure_message=failure_message,
             created_at=evaluation.created_at,

@@ -20,13 +20,19 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from challengeforge.application.evaluator import EvaluationFailed, evaluate_submission
+from challengeforge.application.rubric import artifact_text, score_rubric
 from challengeforge.config import Settings, get_settings
 from challengeforge.domain.enums import WorkloadClass
 from challengeforge.evaluation.plan import DEFAULT_PLAN, EvaluationMode
 from challengeforge.evaluation.progressive import ProgressiveEvaluator
 from challengeforge.observability import configure_logging
 from challengeforge.persistence.mapping import utcnow
-from challengeforge.persistence.repositories import EvaluationRepository, SubmissionRepository
+from challengeforge.persistence.repositories import (
+    ChallengeRepository,
+    EvaluationRepository,
+    SubmissionRepository,
+)
+from challengeforge.storage.factory import build_artifact_storage
 from challengeforge.persistence.session import dispose_engine, get_session_factory, init_engine
 from challengeforge.runtime import ResourceAwareRuntime, ResourceBudget
 from challengeforge.runtime.pressure import PressureState
@@ -262,7 +268,24 @@ class EvaluationWorker:
             self.active_evaluations = max(0, self.active_evaluations - 1)
             self._sample_resources()
 
+    def _artifact_bytes(self, artifact_key: str | None) -> bytes | None:
+        if not artifact_key:
+            return None
+        storage = build_artifact_storage(self.settings)
+        try:
+            data = storage.get(artifact_key)
+        except FileNotFoundError:
+            return None
+        limit = self.settings.artifact_max_bytes
+        if len(data) > limit:
+            return data[:limit]
+        return data
+
     async def _run_legacy(self, claimed, submission, factory, eval_started: float) -> bool:
+        async with factory() as session:
+            challenge = await ChallengeRepository(session).get(submission.challenge_id)
+        criteria = tuple(challenge.evaluation_criteria) if challenge else ()
+        text = artifact_text(self._artifact_bytes(submission.artifact_key))
         try:
             outcome = await asyncio.to_thread(
                 evaluate_submission,
@@ -296,11 +319,23 @@ class EvaluationWorker:
             )
             return True
 
+        if criteria:
+            rubric = score_rubric(text, criteria)
+            score = rubric.score
+            result_metadata = {
+                **outcome.result_metadata,
+                **rubric.metadata(),
+                "workload_score": outcome.score,
+            }
+        else:
+            score = outcome.score
+            result_metadata = outcome.result_metadata
+
         async with factory() as ok_session:
             result = await EvaluationRepository(ok_session).mark_succeeded(
                 claimed.id,
-                score=outcome.score,
-                result_metadata=outcome.result_metadata,
+                score=score,
+                result_metadata=result_metadata,
                 worker_id=self.worker_id,
             )
             await ok_session.commit()

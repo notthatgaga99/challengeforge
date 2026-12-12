@@ -16,6 +16,7 @@ from challengeforge.api.routes.hackathons import serialize_challenge
 from challengeforge.api.schemas import (
     ChallengeResponse,
     EvaluationBacklogResponse,
+    CriterionScoreResponse,
     EvaluationResponse,
     LeaderboardEntryResponse,
     LeaderboardResponse,
@@ -91,6 +92,15 @@ def serialize_evaluation(view: ParticipantEvaluationView) -> EvaluationResponse:
         estimated_wait_seconds=view.estimated_wait_seconds,
         estimate_is_approximate=view.estimate_is_approximate,
         score=view.score,
+        criteria=[
+            CriterionScoreResponse(
+                name=item.name,
+                weight=item.weight,
+                matched=list(item.matched),
+                missing=list(item.missing),
+            )
+            for item in view.criteria
+        ],
         failure_message=view.failure_message,
         created_at=view.created_at,
         started_at=view.started_at,

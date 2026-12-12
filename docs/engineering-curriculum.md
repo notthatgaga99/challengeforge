@@ -5,7 +5,27 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## S3-compatible artifact storage (current)
+## Criteria rubric (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** weighted term coverage as the legacy product score |
+| What the user sees | Total 0–100 plus, per criterion, matched terms and missing terms |
+| Concepts learned | Use the data the product already stores; keep the experiment hash off the public score |
+| Alternatives understood | Hash score · LLM judge · term rubric |
+| Evidence | ADR 0023, `docs/criteria-rubric-design.md`, `application/rubric.py`, tests |
+| Unchanged | Queue, worker claim, leaderboard snapshot. The snapshot now stores this score |
+
+Suggested interview prompts:
+
+1. Why is the score a coverage ratio instead of a model call?  
+2. What should a binary upload score, and why?  
+3. Where does the old fingerprint go, and who is allowed to see it?  
+4. How does a heavier criterion move the total?
+
+---
+
+## S3-compatible artifact storage
 
 | Field | Entry |
 |---|---|
