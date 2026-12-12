@@ -69,11 +69,15 @@
       if (me.role === "organizer") {
         hint.textContent = "Organizer view: all submissions for this challenge.";
         const items = await CF.api(`/api/v1/challenges/${challengeId}/submissions`);
-        root.innerHTML = renderSubs(items, board);
+        root.innerHTML = renderSubs(items, board, true);
       } else {
         hint.textContent = "Your submissions for this challenge.";
         const items = await CF.api(`/api/v1/users/${me.id}/submissions`);
-        root.innerHTML = renderSubs(items.filter(s => s.challenge_id === challengeId), { entries: [] });
+        root.innerHTML = renderSubs(
+          items.filter(s => s.challenge_id === challengeId),
+          { entries: [] },
+          false
+        );
       }
     } catch (err) {
       hint.textContent = err.message;
@@ -122,21 +126,36 @@
     `;
   }
 
-  function renderSubs(items, board) {
+  function renderSubs(items, board, organizer) {
     if (!items.length) return "<p class='empty'>No submissions.</p>";
     const ranked = new Map((board.entries || []).map(entry => [entry.submission_id, entry]));
-    return items.map(s => {
+    const ordered = [...items].sort((a, b) => {
+      const left = ranked.get(a.id);
+      const right = ranked.get(b.id);
+      if (left && right) return left.rank - right.rank;
+      if (left) return -1;
+      if (right) return 1;
+      return 0;
+    });
+    return ordered.map(s => {
       const row = ranked.get(s.id);
-      const title = row ? CF.esc(row.display_name) : (s.artifact_filename ? CF.esc(s.artifact_filename) : "Submission");
+      const href = `/submissions/${s.id}`;
+      const name = row
+        ? CF.esc(row.display_name)
+        : (s.artifact_filename ? CF.esc(s.artifact_filename) : "Submission");
       const score = row
         ? `Score ${CF.esc(row.score)}/100`
-        : (s.status === "submitted" ? "not scored yet" : CF.esc(s.status));
-      const file = s.artifact_filename ? `<p>${CF.esc(s.artifact_filename)}</p>` : "";
+        : (organizer && s.status === "submitted" ? "not scored yet" : CF.esc(s.status));
+      const rank = row ? `<a href="${href}">Rank ${CF.esc(row.rank)}</a>` : "";
+      const file = row && s.artifact_filename
+        ? `<p><a href="${href}">${CF.esc(s.artifact_filename)}</a></p>`
+        : "";
       return `
       <article class="card">
         <div class="row">
-          <a href="/submissions/${s.id}">${title}</a>
-          <span class="status">${score}</span>
+          ${rank}
+          <a href="${href}">${name}</a>
+          <a class="status" href="${href}">${score}</a>
         </div>
         ${file}
       </article>

@@ -306,6 +306,8 @@ async def test_challenge_page_starts_a_submission_without_json(client):
     assert 'id="metadata"' not in text
     assert "Start submission" in text
     assert "metadata: {}" in text
+    assert "Rank ${CF.esc(row.rank)}" in text
+    assert "not scored yet" in text
 
 
 @pytest.mark.asyncio
