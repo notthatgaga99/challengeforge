@@ -302,6 +302,8 @@ async def test_submission_page_renders_criterion_lines():
     )
     assert "renderCriteria" in text
     assert "ev.criteria" in text
+    assert 'type="file"' in text
+    assert "Attach write-up" in text
     # Existing pipeline challenges still complete; score stays in range.
     assert "Score:" in text
 

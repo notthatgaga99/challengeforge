@@ -111,6 +111,7 @@ class SubmissionResponse(BaseModel):
     status: str
     metadata: dict[str, Any]
     artifact_key: str | None
+    artifact_filename: str | None = None
     created_at: datetime
     updated_at: datetime
     failure_reason: str | None = None

@@ -316,6 +316,29 @@ async def test_create_retrieve_and_list_submissions(client):
     assert listed.json()[0]["id"] == submission_id
 
 
+async def test_upload_remembers_the_write_up_name(client):
+    challenge = await published_challenge(client)
+    created = await client.post(
+        f"/api/v1/challenges/{challenge['id']}/submissions",
+        headers={**participant_headers(), "Idempotency-Key": "named-writeup"},
+        json={"metadata": {}},
+    )
+    submission_id = created.json()["id"]
+    uploaded = await client.post(
+        f"/api/v1/submissions/{submission_id}/artifact",
+        headers=participant_headers(),
+        files={"file": ("..\\notes\\writeup.txt", b"The client retries.", "text/plain")},
+    )
+    assert uploaded.status_code == 200
+    assert uploaded.json()["artifact_filename"] == "writeup.txt"
+    assert uploaded.json()["artifact_key"]
+    fetched = await client.get(
+        f"/api/v1/submissions/{submission_id}",
+        headers=participant_headers(),
+    )
+    assert fetched.json()["artifact_filename"] == "writeup.txt"
+
+
 async def test_health_and_request_id(client):
     response = await client.get("/health", headers={"X-Request-ID": "req-123"})
     assert response.status_code == 200

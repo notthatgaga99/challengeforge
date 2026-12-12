@@ -318,6 +318,7 @@ class SubmissionRepository:
         artifact_key: str | None,
         idempotency_key: str | None,
         request_fingerprint: str | None,
+        artifact_filename: str | None = None,
     ) -> Submission:
         now = utcnow()
         row = SubmissionRow(
@@ -327,6 +328,7 @@ class SubmissionRepository:
             status="created",
             metadata_json=metadata,
             artifact_key=artifact_key,
+            artifact_filename=artifact_filename,
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
             created_at=now,

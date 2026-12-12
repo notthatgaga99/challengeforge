@@ -66,6 +66,7 @@ def serialize_submission(
         status=item.status.value,
         metadata=item.metadata,
         artifact_key=item.artifact_key,
+        artifact_filename=item.artifact_filename,
         created_at=item.created_at,
         updated_at=item.updated_at,
         failure_reason=item.failure_reason,

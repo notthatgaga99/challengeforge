@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Rubric dry-run (current)
+## Submission write-up (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** the existing artifact upload on the submission page |
+| What the user sees | Attach or replace a file before Submit, and the file's name after refresh |
+| Concepts learned | The storage key stays a generated id. The name is display only, and it is the basename |
+| Alternatives understood | Score an empty submit · put the original filename in the object key |
+| Evidence | `submission.html`, `artifact_filename`, `0020_artifact_filename`, API test |
+| Unchanged | Submit still queues evaluation. The size cap and upload rate limit stay where they were |
+
+---
+
+## Rubric dry-run
 
 | Field | Entry |
 |---|---|

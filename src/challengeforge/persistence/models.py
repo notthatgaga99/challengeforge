@@ -175,6 +175,8 @@ class SubmissionRow(Base):
         "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
     artifact_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Display name only. The storage key stays a generated id.
+    artifact_filename: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     request_fingerprint: Mapped[str | None] = mapped_column(Text, nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)

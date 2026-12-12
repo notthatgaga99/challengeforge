@@ -97,6 +97,7 @@ def submission_to_domain(row: SubmissionRow) -> Submission:
         metadata=dict(row.metadata_json or {}),
         artifact_key=row.artifact_key,
         idempotency_key=row.idempotency_key,
+        artifact_filename=row.artifact_filename,
         request_fingerprint=row.request_fingerprint,
         created_at=row.created_at,
         updated_at=row.updated_at,

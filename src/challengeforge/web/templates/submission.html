@@ -4,7 +4,7 @@
 <section>
   <div id="submission"></div>
   <div id="evaluation-panel" class="eval-panel" hidden></div>
-  <div id="actions" class="row"></div>
+  <div id="actions" class="stack"></div>
 </section>
 {% endblock %}
 {% block scripts %}
@@ -29,7 +29,7 @@
       <p class="hint">Created ${CF.esc(s.created_at)} · Updated ${CF.esc(s.updated_at)}</p>
       <h2>Metadata</h2>
       <pre class="spec">${CF.esc(JSON.stringify(s.metadata, null, 2))}</pre>
-      <p>Artifact: ${s.artifact_key ? CF.esc(s.artifact_key) : "none"}</p>
+      <p id="artifact-line">${artifactLine(s)}</p>
     `;
 
     const actions = document.getElementById("actions");
@@ -37,9 +37,28 @@
     const me = CF.currentUser;
     if (me && me.id === s.participant_id && s.status === "created") {
       actions.innerHTML = `
+        <label>Write-up <input id="artifact-file" type="file"></label>
+        <button id="upload-btn" type="button" class="secondary">${s.artifact_key ? "Replace write-up" : "Attach write-up"}</button>
         <button id="submit-btn">Submit</button>
         <button id="cancel-btn" class="secondary">Cancel</button>
       `;
+      document.getElementById("upload-btn").onclick = async () => {
+        const input = document.getElementById("artifact-file");
+        const file = input.files && input.files[0];
+        if (!file) {
+          CF.banner("Choose a write-up file first.", true);
+          return;
+        }
+        const body = new FormData();
+        body.append("file", file);
+        await CF.api(`/api/v1/submissions/${submissionId}/artifact`, {
+          method: "POST",
+          body,
+          form: true,
+        });
+        CF.banner("Write-up attached.");
+        await renderAll();
+      };
       document.getElementById("submit-btn").onclick = async () => {
         const result = await CF.api(`/api/v1/submissions/${submissionId}/submit`, { method: "POST" });
         CF.banner(result.evaluation_message || "Submission accepted. Evaluation is asynchronous.");
@@ -76,6 +95,12 @@
     } else {
       stopPolling();
     }
+  }
+
+  function artifactLine(s) {
+    if (s.artifact_filename) return `Write-up: ${CF.esc(s.artifact_filename)}`;
+    if (s.artifact_key) return "Write-up attached.";
+    return "No write-up attached yet. An empty submission scores 0.";
   }
 
   function renderCriteria(ev) {

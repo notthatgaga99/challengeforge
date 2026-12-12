@@ -87,6 +87,7 @@ class Submission:
     created_at: datetime
     updated_at: datetime
     failure_reason: str | None = None
+    artifact_filename: str | None = None
 
 
 @dataclass(frozen=True)

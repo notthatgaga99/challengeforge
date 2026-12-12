@@ -15,11 +15,12 @@ const CF = {
     el.textContent = message || "";
   },
   async api(path, options = {}) {
-    const headers = {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    };
-    const response = await fetch(path, { ...options, headers, credentials: "same-origin" });
+    const { form, headers: extraHeaders, ...rest } = options;
+    const headers = { ...(extraHeaders || {}) };
+    if (!form) {
+      headers["Content-Type"] = headers["Content-Type"] || "application/json";
+    }
+    const response = await fetch(path, { ...rest, headers, credentials: "same-origin" });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = data.error?.message || `Request failed (${response.status})`;

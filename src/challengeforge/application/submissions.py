@@ -28,6 +28,16 @@ from challengeforge.domain.exceptions import (
 )
 from challengeforge.domain.models import Evaluation, Submission
 from challengeforge.identity import CurrentUser
+
+
+def artifact_display_name(filename: str | None) -> str | None:
+    """Basename only. The storage key is generated and is not this string."""
+    if not filename:
+        return None
+    base = filename.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not base or base in {".", ".."}:
+        return None
+    return base[:200]
 from challengeforge.persistence.mapping import utcnow
 
 
@@ -141,6 +151,9 @@ class SubmissionService:
                 artifact_key=artifact_key,
                 idempotency_key=key,
                 request_fingerprint=request_fingerprint,
+                artifact_filename=(
+                    artifact_display_name(artifact_filename) if artifact_key else None
+                ),
             )
             await self.uow.session.commit()
         except IntegrityError:
@@ -225,6 +238,7 @@ class SubmissionService:
                 artifact_content_type or "application/octet-stream",
             )
             row.artifact_key = new_artifact_key
+            row.artifact_filename = artifact_display_name(artifact_filename)
         row.updated_at = utcnow()
         try:
             await self.uow.session.commit()
@@ -297,6 +311,7 @@ class SubmissionService:
         )
         incoming.mark_finalized()
         row.artifact_key = new_artifact_key
+        row.artifact_filename = artifact_display_name(artifact_filename)
         row.updated_at = utcnow()
         try:
             await self.uow.session.commit()
