@@ -16,7 +16,12 @@ from challengeforge.application.rubric import (
 from challengeforge.config import Settings
 from challengeforge.domain.models import EvaluationCriterion
 from challengeforge.worker import EvaluationWorker
-from tests.conftest import organizer_headers, participant_headers, published_challenge
+from tests.conftest import (
+    organizer_headers,
+    participant2_headers,
+    participant_headers,
+    published_challenge,
+)
 
 
 def _criterion(name: str, description: str, weight: int = 1) -> EvaluationCriterion:
@@ -294,6 +299,16 @@ async def test_worker_scores_authored_terms_not_the_description(app, client):
 
 
 @pytest.mark.asyncio
+async def test_challenge_page_starts_a_submission_without_json(client):
+    page = await client.get("/challenges/00000000-0000-4000-8000-000000000001")
+    assert page.status_code == 200
+    text = page.text
+    assert 'id="metadata"' not in text
+    assert "Start submission" in text
+    assert "metadata: {}" in text
+
+
+@pytest.mark.asyncio
 async def test_submission_page_renders_criterion_lines():
     text = (
         __import__("pathlib")
@@ -339,3 +354,149 @@ async def test_existing_publish_path_still_returns_a_score(app, client):
     assert body["score"] == 0
     assert body["criteria"][0]["name"] == "Correctness"
     assert body["criteria"][0]["missing"]
+
+
+async def _coverage_challenge(client):
+    hackathon = (
+        await client.post(
+            "/api/v1/hackathons",
+            headers=organizer_headers(),
+            json={"title": "Coverage Cup", "description": "Count the misses."},
+        )
+    ).json()
+    await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/publish",
+        headers=organizer_headers(),
+    )
+    challenge = (
+        await client.post(
+            f"/api/v1/hackathons/{hackathon['id']}/challenges",
+            headers=organizer_headers(),
+            json={
+                "title": "Retries",
+                "description": "Explain retries.",
+                "constraints": "",
+                "specification": {"body": "Describe the client."},
+                "evaluation_criteria": [
+                    {
+                        "name": "Retry",
+                        "description": "Not the answer key.",
+                        "weight": 1,
+                        "match_terms": ["retry"],
+                    },
+                    {
+                        "name": "Logging",
+                        "description": "Not the answer key.",
+                        "weight": 3,
+                        "match_terms": ["structured log"],
+                    },
+                ],
+            },
+        )
+    ).json()
+    await client.post(
+        f"/api/v1/challenges/{challenge['id']}/publish",
+        headers=organizer_headers(),
+    )
+    return challenge["id"]
+
+
+async def _hand_in(client, challenge_id, headers, key, text):
+    created = await client.post(
+        f"/api/v1/challenges/{challenge_id}/submissions",
+        headers={**headers, "Idempotency-Key": key},
+        json={"metadata": {}},
+    )
+    assert created.status_code in (200, 201)
+    submission_id = created.json()["id"]
+    if text is not None:
+        uploaded = await client.post(
+            f"/api/v1/submissions/{submission_id}/artifact",
+            headers=headers,
+            files={"file": ("writeup.txt", text.encode(), "text/plain")},
+        )
+        assert uploaded.status_code == 200
+    submitted = await client.post(
+        f"/api/v1/submissions/{submission_id}/submit",
+        headers=headers,
+    )
+    assert submitted.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_term_coverage_ignores_empty_hand_ins(app, client):
+    challenge_id = await _coverage_challenge(client)
+    await _hand_in(
+        client, challenge_id, participant_headers(), "cov-pat",
+        "The client retries failed calls.",
+    )
+    await _hand_in(
+        client, challenge_id, participant2_headers(), "cov-riley",
+        "The client retries and writes a structured log.",
+    )
+    settings = Settings(
+        database_url=app.state.settings.database_url,
+        artifact_root=app.state.settings.artifact_root,
+        evaluation_poll_interval_seconds=0.05,
+        rate_limit_enabled=False,
+    )
+    await EvaluationWorker(settings, worker_id="coverage").drain(
+        max_idle_rounds=2, timeout_seconds=15
+    )
+    denied = await client.get(
+        f"/api/v1/challenges/{challenge_id}/term-coverage",
+        headers=participant_headers(),
+    )
+    assert denied.status_code == 403
+    view = (
+        await client.get(
+            f"/api/v1/challenges/{challenge_id}/term-coverage",
+            headers=organizer_headers(),
+        )
+    ).json()
+    by_term = {row["term"]: row for row in view["terms"]}
+    assert view["scored_count"] == 2
+    assert view["empty_hand_ins"] == 0
+    assert by_term["structured log"]["missing_count"] == 1
+    assert by_term["retry"]["missing_count"] == 0
+    assert by_term["retry"]["everyone_matched"] is False
+    await _hand_in(client, challenge_id, participant_headers(), "cov-empty", None)
+    again = (
+        await client.get(
+            f"/api/v1/challenges/{challenge_id}/term-coverage",
+            headers=organizer_headers(),
+        )
+    ).json()
+    assert again["empty_hand_ins"] == 1
+    assert {row["term"]: row["missing_count"] for row in again["terms"]} == {
+        "structured log": 1,
+        "retry": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_term_coverage_flags_terms_that_separate_nobody(app, client):
+    challenge_id = await _coverage_challenge(client)
+    text = "The client retries failed calls."
+    await _hand_in(client, challenge_id, participant_headers(), "sep-1", text)
+    await _hand_in(client, challenge_id, participant2_headers(), "sep-2", text)
+    await _hand_in(client, challenge_id, participant_headers(), "sep-3", text)
+    settings = Settings(
+        database_url=app.state.settings.database_url,
+        artifact_root=app.state.settings.artifact_root,
+        evaluation_poll_interval_seconds=0.05,
+        rate_limit_enabled=False,
+    )
+    await EvaluationWorker(settings, worker_id="separate").drain(
+        max_idle_rounds=2, timeout_seconds=15
+    )
+    view = (
+        await client.get(
+            f"/api/v1/challenges/{challenge_id}/term-coverage",
+            headers=organizer_headers(),
+        )
+    ).json()
+    by_term = {row["term"]: row for row in view["terms"]}
+    assert by_term["retry"]["everyone_matched"] is True
+    assert by_term["structured log"]["nobody_matched"] is True
+    assert by_term["structured log"]["missing_count"] == 3

@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Embedded evaluation worker (current)
+## Write-up chunks in the app (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** the existing ingestion loop inside the app process, and read chunks instead of re-scoring |
+| What the user sees | The line a matched term came from, and identical passages shared by two participants |
+| Concepts learned | `document_chunks` already has the line and the hash. A short passage and a second hand-in from the same person are not the pattern |
+| Alternatives understood | An LLM judge · fuzzy similarity · a penalty the app applies by itself |
+| Evidence | ADR 0029, `GET /submissions/{id}/evidence`, `GET /challenges/{id}/shared-text`, tests |
+| Unchanged | The stored score stays the score. Shared text is a comparison, not a verdict |
+
+---
+
+## Embedded evaluation worker
 
 | Field | Entry |
 |---|---|

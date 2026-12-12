@@ -1308,6 +1308,34 @@ class DocumentChunkRepository:
         )
         return int(result.rowcount or 0)
 
+    async def list_for_submission(self, submission_id: UUID) -> list[DocumentChunk]:
+        rows = (
+            await self.session.execute(
+                select(DocumentChunkRow)
+                .where(DocumentChunkRow.submission_id == submission_id)
+                .order_by(DocumentChunkRow.ordinal.asc())
+            )
+        ).scalars().all()
+        return [chunk_to_domain(r) for r in rows]
+
+    async def long_chunks_for_challenge(self, challenge_id: UUID) -> list[tuple]:
+        """Chunks of at least 200 characters, with the submission's participant."""
+        result = await self.session.execute(
+            select(
+                DocumentChunkRow.content_sha256,
+                DocumentChunkRow.submission_id,
+                SubmissionRow.participant_id,
+                func.length(DocumentChunkRow.content),
+            )
+            .join(SubmissionRow, SubmissionRow.id == DocumentChunkRow.submission_id)
+            .where(SubmissionRow.challenge_id == challenge_id)
+            .where(func.length(DocumentChunkRow.content) >= 200)
+        )
+        return [
+            (row[0], row[1], row[2], int(row[3]))
+            for row in result.all()
+        ]
+
     async def list_for_job(self, ingestion_job_id: UUID) -> list[DocumentChunk]:
         rows = (
             await self.session.execute(
@@ -1454,10 +1482,12 @@ class LeaderboardRepository:
                 LeaderboardEntryRow.completed_at,
                 LeaderboardEntryRow.evaluation_id,
                 LeaderboardEntryRow.hackathon_id,
+                UserRow.display_name,
                 func.rank()
                 .over(order_by=LeaderboardEntryRow.score.desc())
                 .label("rank"),
             )
+            .join(UserRow, UserRow.id == LeaderboardEntryRow.participant_id)
             .where(LeaderboardEntryRow.challenge_id == challenge_id)
             .order_by(
                 LeaderboardEntryRow.score.desc(),
@@ -1475,6 +1505,7 @@ class LeaderboardRepository:
                 "completed_at": r.completed_at,
                 "evaluation_id": r.evaluation_id,
                 "hackathon_id": r.hackathon_id,
+                "display_name": r.display_name,
             }
             for r in result.all()
         ]

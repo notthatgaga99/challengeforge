@@ -4,12 +4,12 @@
 <section>
   <div id="challenge"></div>
   <form id="submit-form" class="card" hidden>
-    <h2>Create submission</h2>
-    <label>Notes / metadata (JSON object)
-      <textarea id="metadata" rows="5">{"notes":""}</textarea>
-    </label>
-    <button type="submit">Create</button>
+    <h2>Hand in a write-up</h2>
+    <p class="hint">You attach the file on the next page. An empty hand-in scores 0.</p>
+    <button type="submit">Start submission</button>
   </form>
+  <div id="term-coverage"></div>
+  <div id="shared-text"></div>
   <h2>Submissions</h2>
   <p class="hint" id="submissions-hint"></p>
   <div id="submissions" class="stack"></div>
@@ -41,49 +41,107 @@
     }
     form.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      let metadata;
-      try { metadata = JSON.parse(document.getElementById("metadata").value); }
-      catch { CF.banner("Metadata must be valid JSON.", true); return; }
       const key = crypto.randomUUID();
       const created = await CF.api(`/api/v1/challenges/${challengeId}/submissions`, {
         method: "POST",
         headers: { "Idempotency-Key": key },
-        body: JSON.stringify({ metadata }),
+        body: JSON.stringify({ metadata: {} }),
       });
       window.location.href = `/submissions/${created.id}`;
     });
-    await loadSubs(me, c);
+    let board = { entries: [] };
+    if (me && me.role === "organizer") {
+      try {
+        board = await CF.api(`/api/v1/challenges/${challengeId}/leaderboard`);
+      } catch {
+        board = { entries: [] };
+      }
+      renderTermCoverage(await CF.api(`/api/v1/challenges/${challengeId}/term-coverage`).catch(() => null));
+      renderSharedText(await CF.api(`/api/v1/challenges/${challengeId}/shared-text`).catch(() => null));
+    }
+    await loadSubs(me, board);
   });
 
-  async function loadSubs(me, challenge) {
+  async function loadSubs(me, board) {
     const root = document.getElementById("submissions");
     const hint = document.getElementById("submissions-hint");
     try {
       if (me.role === "organizer") {
         hint.textContent = "Organizer view: all submissions for this challenge.";
         const items = await CF.api(`/api/v1/challenges/${challengeId}/submissions`);
-        root.innerHTML = renderSubs(items);
+        root.innerHTML = renderSubs(items, board);
       } else {
-        hint.textContent = "Your submissions for every challenge. Filter visually by this challenge.";
+        hint.textContent = "Your submissions for this challenge.";
         const items = await CF.api(`/api/v1/users/${me.id}/submissions`);
-        root.innerHTML = renderSubs(items.filter(s => s.challenge_id === challengeId));
+        root.innerHTML = renderSubs(items.filter(s => s.challenge_id === challengeId), { entries: [] });
       }
     } catch (err) {
       hint.textContent = err.message;
     }
   }
 
-  function renderSubs(items) {
+  function renderSharedText(view) {
+    const root = document.getElementById("shared-text");
+    if (!view || !view.pairs || !view.pairs.length) {
+      root.innerHTML = "";
+      return;
+    }
+    const items = view.pairs.map(pair => `
+      <li>${CF.esc(pair.participant_a)} and ${CF.esc(pair.participant_b)} share ${pair.shared_chunks} passage(s).
+        <a href="/submissions/${pair.submission_a}">Open first</a>
+        <a href="/submissions/${pair.submission_b}">Open second</a>
+      </li>
+    `);
+    root.innerHTML = `
+      <div class="card">
+        <h2>Shared text</h2>
+        <p>These hand-ins contain identical passages. This is not a verdict; open both and compare.</p>
+        <ul>${items.join("")}</ul>
+      </div>
+    `;
+  }
+
+  function renderTermCoverage(view) {
+    const root = document.getElementById("term-coverage");
+    if (!view || !view.scored_count) {
+      root.innerHTML = "";
+      return;
+    }
+    const missed = view.terms.filter(term => term.missing_count > 0);
+    const everyone = view.terms.filter(term => term.everyone_matched);
+    const nobody = view.terms.filter(term => term.nobody_matched);
+    const line = term => `<li>${CF.esc(term.criterion)}: ${CF.esc(term.term)} missed by ${term.missing_count} of ${term.scored_count}</li>`;
+    root.innerHTML = `
+      <div class="card">
+        <h2>Terms the write-ups missed</h2>
+        <p class="hint">${view.empty_hand_ins} empty hand-in(s) are left out of these counts.</p>
+        ${missed.length ? `<ul>${missed.map(line).join("")}</ul>` : "<p>No missed terms in the scored write-ups.</p>"}
+        ${everyone.length ? `<p>Every write-up matched these, so they do not change the ranking.</p><ul>${everyone.map(term => `<li>${CF.esc(term.term)}</li>`).join("")}</ul>` : ""}
+        ${nobody.length ? `<p>No write-up matched these. Check the wording before the next challenge.</p><ul>${nobody.map(term => `<li>${CF.esc(term.term)}</li>`).join("")}</ul>` : ""}
+      </div>
+    `;
+  }
+
+  function renderSubs(items, board) {
     if (!items.length) return "<p class='empty'>No submissions.</p>";
-    return items.map(s => `
+    const ranked = new Map((board.entries || []).map(entry => [entry.submission_id, entry]));
+    return items.map(s => {
+      const row = ranked.get(s.id);
+      const title = row ? CF.esc(row.display_name) : (s.artifact_filename ? CF.esc(s.artifact_filename) : "Submission");
+      const score = row
+        ? `Score ${CF.esc(row.score)}/100`
+        : (s.status === "submitted" ? "not scored yet" : CF.esc(s.status));
+      const file = s.artifact_filename ? `<p>${CF.esc(s.artifact_filename)}</p>` : "";
+      return `
       <article class="card">
         <div class="row">
-          <a href="/submissions/${s.id}">${s.id}</a>
-          <span class="status">${CF.esc(s.status)}</span>
+          <a href="/submissions/${s.id}">${title}</a>
+          <span class="status">${score}</span>
         </div>
-        <p>Updated ${CF.esc(s.updated_at)}</p>
+        ${file}
       </article>
-    `).join("");
+    `;
+    }).join("");
   }
 </script>
 {% endblock %}

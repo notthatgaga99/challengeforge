@@ -204,6 +204,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         request_profiling_enabled=False,
         resource_aware_runtime_enabled=False,
         evaluation_embedded_worker=False,
+        auth_allow_user_header=True,
+        ingestion_embedded_worker=False,
     )
     server = UvicornThread(create_app(api_settings), "127.0.0.1", port)
     server.start()

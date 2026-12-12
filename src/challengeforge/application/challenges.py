@@ -1,12 +1,14 @@
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from challengeforge.application import UnitOfWork, require_non_empty, require_organizer
 from challengeforge.application.rubric import (
     RubricResult,
     normalize_match_terms,
+    public_criteria,
     score_sample,
 )
-from challengeforge.domain.enums import ChallengeStatus, HackathonStatus
+from challengeforge.domain.enums import ChallengeStatus, EvaluationStatus, HackathonStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied, ValidationFailed
 from challengeforge.domain.models import (
     MAX_CRITERION_WEIGHT,
@@ -16,6 +18,39 @@ from challengeforge.domain.models import (
     Submission,
 )
 from challengeforge.identity import CurrentUser
+
+
+@dataclass(frozen=True)
+class TermCoverageTerm:
+    criterion: str
+    weight: int
+    term: str
+    missing_count: int
+    scored_count: int
+    everyone_matched: bool
+    nobody_matched: bool
+
+
+@dataclass(frozen=True)
+class SharedTextPair:
+    submission_a: UUID
+    submission_b: UUID
+    participant_a: str
+    participant_b: str
+    shared_chunks: int
+    shared_chars: int
+
+
+@dataclass(frozen=True)
+class SharedText:
+    pairs: tuple[SharedTextPair, ...]
+
+
+@dataclass(frozen=True)
+class TermCoverage:
+    empty_hand_ins: int
+    scored_count: int
+    terms: tuple[TermCoverageTerm, ...]
 
 
 class ChallengeService:
@@ -219,3 +254,89 @@ class ChallengeService:
         if hackathon is None or hackathon.organizer_id != actor.id:
             raise PermissionDenied("Only the creating organizer may list these submissions.")
         return await self.uow.submissions.list_for_challenge(challenge_id)
+
+    async def term_coverage(self, actor: CurrentUser, challenge_id: UUID) -> TermCoverage:
+        """Count stored misses. Empty hand-ins stay out of the fractions."""
+        submissions = await self.list_submissions(actor, challenge_id)
+        empty = 0
+        scored = 0
+        # (criterion, term) -> [missing, seen, weight]
+        counts: dict[tuple[str, str], list[int]] = {}
+        for submission in submissions:
+            if not submission.artifact_key:
+                empty += 1
+                continue
+            evaluation = await self.uow.evaluations.get_by_submission(submission.id)
+            if evaluation is None or evaluation.status != EvaluationStatus.SUCCEEDED:
+                continue
+            lines = public_criteria(evaluation.result_metadata)
+            if not lines:
+                continue
+            scored += 1
+            for line in lines:
+                for term in (*line.matched, *line.missing):
+                    bucket = counts.setdefault((line.name, term), [0, 0, line.weight])
+                    bucket[1] += 1
+                    if term in line.missing:
+                        bucket[0] += 1
+        terms = []
+        for (criterion, term), (missing, seen, weight) in counts.items():
+            terms.append(
+                TermCoverageTerm(
+                    criterion=criterion,
+                    weight=weight,
+                    term=term,
+                    missing_count=missing,
+                    scored_count=seen,
+                    everyone_matched=missing == 0 and seen >= 3,
+                    nobody_matched=missing == seen and seen >= 3,
+                )
+            )
+        terms.sort(key=lambda item: (-item.missing_count, -item.weight, item.term))
+        return TermCoverage(
+            empty_hand_ins=empty,
+            scored_count=scored,
+            terms=tuple(terms),
+        )
+
+    async def shared_text(self, actor: CurrentUser, challenge_id: UUID) -> SharedText:
+        """Exact chunk hashes shared by two participants. Not a verdict."""
+        await self.list_submissions(actor, challenge_id)
+        rows = await self.uow.document_chunks.long_chunks_for_challenge(challenge_id)
+        by_hash: dict[str, dict[UUID, tuple[UUID, int]]] = {}
+        for digest, submission_id, participant_id, length in rows:
+            by_hash.setdefault(digest, {})[submission_id] = (participant_id, length)
+        found: dict[tuple[UUID, UUID], dict] = {}
+        for subs in by_hash.values():
+            items = list(subs.items())
+            for left in range(len(items)):
+                for right in range(left + 1, len(items)):
+                    sub_a, (person_a, chars_a) = items[left]
+                    sub_b, (person_b, _chars_b) = items[right]
+                    if person_a == person_b:
+                        continue
+                    if sub_a > sub_b:
+                        sub_a, sub_b = sub_b, sub_a
+                        person_a, person_b = person_b, person_a
+                    bucket = found.setdefault(
+                        (sub_a, sub_b),
+                        {"a": person_a, "b": person_b, "chunks": 0, "chars": 0},
+                    )
+                    bucket["chunks"] += 1
+                    bucket["chars"] += chars_a
+        pairs: list[SharedTextPair] = []
+        for (sub_a, sub_b), bucket in found.items():
+            user_a = await self.uow.users.get(bucket["a"])
+            user_b = await self.uow.users.get(bucket["b"])
+            pairs.append(
+                SharedTextPair(
+                    submission_a=sub_a,
+                    submission_b=sub_b,
+                    participant_a=user_a.display_name if user_a else str(bucket["a"]),
+                    participant_b=user_b.display_name if user_b else str(bucket["b"]),
+                    shared_chunks=bucket["chunks"],
+                    shared_chars=bucket["chars"],
+                )
+            )
+        pairs.sort(key=lambda item: (-item.shared_chars, str(item.submission_a)))
+        return SharedText(pairs=tuple(pairs))

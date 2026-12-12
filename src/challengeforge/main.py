@@ -14,6 +14,7 @@ from challengeforge.api.routes import (
     search_router,
 )
 from challengeforge.config import Settings, get_settings
+from challengeforge.ingestion import start_embedded_ingestion, stop_embedded_ingestion
 from challengeforge.observability import configure_logging
 from challengeforge.persistence.seed import seed_dev_users
 from challengeforge.persistence.session import dispose_engine, get_session_factory, init_engine
@@ -38,9 +39,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     publisher = get_or_create_publisher(app, settings)
     publisher.start_background()
     embedded = start_embedded_worker(settings)
+    ingesting = start_embedded_ingestion(settings)
     try:
         yield
     finally:
+        await stop_embedded_ingestion(ingesting)
         await stop_embedded_worker(embedded)
         await publisher.stop_background()
         await dispose_engine()

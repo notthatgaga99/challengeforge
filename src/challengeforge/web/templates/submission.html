@@ -27,8 +27,7 @@
       </div>
       <p class="hint">Participant ${s.participant_id}</p>
       <p class="hint">Created ${CF.esc(s.created_at)} · Updated ${CF.esc(s.updated_at)}</p>
-      <h2>Metadata</h2>
-      <pre class="spec">${CF.esc(JSON.stringify(s.metadata, null, 2))}</pre>
+      ${s.metadata && Object.keys(s.metadata).length ? `<h2>Metadata</h2><pre class="spec">${CF.esc(JSON.stringify(s.metadata, null, 2))}</pre>` : ""}
       <p id="artifact-line">${artifactLine(s)}</p>
     `;
 
@@ -89,7 +88,15 @@
       return;
     }
     panel.hidden = false;
-    panel.innerHTML = evaluationHtml(ev);
+    let evidence = { available: false, hits: [] };
+    if (ev.status === "succeeded") {
+      try {
+        evidence = await CF.api(`/api/v1/submissions/${submissionId}/evidence`);
+      } catch {
+        evidence = { available: false, hits: [] };
+      }
+    }
+    panel.innerHTML = evaluationHtml(ev, evidence);
     if (ev.status === "queued" || ev.status === "running") {
       startPolling();
     } else {
@@ -103,7 +110,14 @@
     return "No write-up attached yet. An empty submission scores 0.";
   }
 
-  function renderCriteria(ev) {
+  function locateTerm(evidence, criterion, term) {
+    if (!evidence || !evidence.available) return "";
+    const hit = (evidence.hits || []).find(item => item.criterion === criterion && item.term === term);
+    if (!hit) return ` <span class="hint">not located</span>`;
+    return ` <details><summary>line ${CF.esc(hit.line_start)}</summary><p>${CF.esc(hit.excerpt)}</p></details>`;
+  }
+
+  function renderCriteria(ev, evidence) {
     const rows = Array.isArray(ev.criteria) ? ev.criteria : [];
     if (!rows.length) return "";
     const items = rows.map((row) => {
@@ -113,12 +127,13 @@
       const gap = missing.length
         ? `Missing: ${missing.map((term) => CF.esc(term)).join(", ")}`
         : "All criterion terms appear in the artifact.";
-      return `<li><strong>${CF.esc(row.name)}</strong> (weight ${CF.esc(row.weight)}): ${matched.length}/${total}. ${gap}</li>`;
+      const where = matched.map(term => locateTerm(evidence, row.name, term)).join("");
+      return `<li><strong>${CF.esc(row.name)}</strong> (weight ${CF.esc(row.weight)}): ${matched.length}/${total}. ${gap}${where}</li>`;
     });
     return `<ul class="criteria">${items.join("")}</ul>`;
   }
 
-  function evaluationHtml(ev) {
+  function evaluationHtml(ev, evidence) {
     const accepted = `<p class="eval-line ok">✓ Submission received</p>`;
     if (ev.status === "queued") {
       const wait = ev.estimated_wait_seconds == null
@@ -150,7 +165,7 @@
         ${accepted}
         <p class="eval-status succeeded">🟢 Complete</p>
         <p class="score">Score: ${CF.esc(ev.score)} / 100</p>
-        ${renderCriteria(ev)}
+        ${renderCriteria(ev, evidence)}
         <p class="hint">Completed ${CF.esc(ev.completed_at || "")}</p>
       `;
     }

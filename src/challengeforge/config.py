@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     evaluation_fake_work_ms: int = 50
     # Ingestion worker (artifact PARSE→NORMALIZE→READY)
     ingestion_enabled: bool = True
+    # The API process chunks write-ups so line evidence and shared text work.
+    # Set false when a separate ingestion process owns the queue.
+    ingestion_embedded_worker: bool = True
     ingestion_stale_after_seconds: int = 30
     ingestion_max_attempts: int = 3
     ingestion_poll_interval_seconds: float = 0.25

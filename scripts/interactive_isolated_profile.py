@@ -101,6 +101,8 @@ def _api_process_main(
         evaluation_max_workers=1,
         request_profiling_enabled=True,
         evaluation_embedded_worker=False,
+        auth_allow_user_header=True,
+        ingestion_embedded_worker=False,
     )
     app = create_app(settings)
     config = uvicorn.Config(app, host=host, port=port, log_level="warning")

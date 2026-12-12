@@ -12,8 +12,9 @@ This version is designed around one event on a laptop:
 
 It is **not** sized as a distributed system. Postgres is the only extra
 required store. The API process runs the evaluation loop by default
-(ADR 0028). Extra evaluation workers are optional sibling processes of the
-same modular monolith (same code, same database)—not microservices.
+(ADR 0028) and chunks write-ups in the same process (ADR 0029). Extra
+evaluation workers are optional sibling processes of the same modular
+monolith (same code, same database)—not microservices.
 
 ```text
 Browser (minimal UI)

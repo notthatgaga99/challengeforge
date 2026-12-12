@@ -18,13 +18,13 @@ Participants / organizers
           |
           v
   FastAPI + Jinja UI
-   (interactive plane)
+   (interactive plane + evaluation loop)
       |          \
       v           v
  PostgreSQL    local artifacts
       ^
       |
- evaluation worker process(es)
+ optional extra evaluation worker process(es)
  durable queue + bounded concurrency
  FIFO + bounded LIGHT bypass
 ```
@@ -62,9 +62,10 @@ System:
 - reproducible correctness, capacity, resource, scheduling, and interactive
   load experiments
 
-There is **no real authentication** yet. Development identity uses
-`X-User-Id` (and a UI cookie). AI assistance is also intentionally not
-implemented.
+Sign-in is a server session (`cf_session`). Seeded users use the password
+`dev`. `X-User-Id` is ignored unless `AUTH_ALLOW_USER_HEADER=true`, which the
+load experiments set. One uvicorn process scores submissions. AI assistance
+is intentionally not implemented.
 
 ## Engineering experiments
 
@@ -110,7 +111,7 @@ Open http://localhost:8000 for the UI, or http://localhost:8000/docs for OpenAPI
 
 Seeded identities (also listed at `GET /api/v1/dev/users`):
 
-| Role | Display name | `X-User-Id` |
+| Role | Display name | User id |
 |---|---|---|
 | organizer | Ada Organizer | `11111111-1111-4111-8111-111111111111` |
 | participant | Pat Participant | `22222222-2222-4222-8222-222222222222` |
@@ -179,8 +180,8 @@ python scripts/correctness_experiment.py
 
 Accepted submissions enqueue a durable evaluation (`QUEUED` → `RUNNING` →
 `SUCCEEDED` / `FAILED`). PostgreSQL serializes the short claim decision,
-enforces explicit capacity, and applies FIFO plus bounded LIGHT bypass. Run a
-worker:
+enforces explicit capacity, and applies FIFO plus bounded LIGHT bypass. The
+API process claims those jobs. Run another worker when you want more capacity:
 
 ```powershell
 python -m challengeforge.worker --worker-id worker-a

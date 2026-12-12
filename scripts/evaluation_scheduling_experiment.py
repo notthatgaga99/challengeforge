@@ -221,6 +221,8 @@ async def run() -> dict[str, Any]:
         evaluation_max_concurrent_heavy=MAX_CONCURRENT_HEAVY,
         evaluation_light_bypass_limit=BYPASS_LIMIT,
         evaluation_embedded_worker=False,
+        auth_allow_user_header=True,
+        ingestion_embedded_worker=False,
     )
     server = UvicornThread(create_app(settings), "127.0.0.1", port)
     server.start()

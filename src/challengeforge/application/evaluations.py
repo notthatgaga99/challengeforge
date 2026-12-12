@@ -8,7 +8,12 @@ from enum import StrEnum
 from uuid import UUID
 
 from challengeforge.application import UnitOfWork, require_organizer
-from challengeforge.application.rubric import CriterionBreakdown, public_criteria
+from challengeforge.application.rubric import (
+    CriterionBreakdown,
+    _canon_tokens,
+    public_criteria,
+    term_matches,
+)
 from challengeforge.domain.enums import EvaluationStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied
 from challengeforge.domain.models import Evaluation, Submission
@@ -62,6 +67,21 @@ class ParticipantEvaluationView:
     completed_at: datetime | None
     submission_accepted: bool
     message: str
+
+
+@dataclass(frozen=True)
+class EvidenceHit:
+    criterion: str
+    term: str
+    line_start: int
+    line_end: int
+    excerpt: str
+
+
+@dataclass(frozen=True)
+class EvidenceView:
+    available: bool
+    hits: tuple[EvidenceHit, ...]
 
 
 class EvaluationService:
@@ -267,6 +287,47 @@ class EvaluationService:
     async def get_organizer_queue(self, actor: CurrentUser) -> EvaluationBacklogStatus:
         require_organizer(actor)
         return await self.get_backlog_status()
+
+    async def evidence_for_submission(
+        self, actor: CurrentUser, submission_id: UUID
+    ) -> EvidenceView:
+        """Locate stored matches in chunks. This does not change the score."""
+        submission = await self.uow.submissions.get(submission_id)
+        if submission is None:
+            raise NotFoundError("Submission not found.")
+        await self._authorize_view(actor, submission)
+        chunks = await self.uow.document_chunks.list_for_submission(submission_id)
+        if not chunks:
+            return EvidenceView(available=False, hits=())
+        evaluation = await self.uow.evaluations.get_by_submission(submission_id)
+        lines = (
+            public_criteria(evaluation.result_metadata)
+            if evaluation is not None and evaluation.status == EvaluationStatus.SUCCEEDED
+            else ()
+        )
+        hits: list[EvidenceHit] = []
+        for line in lines:
+            for term in line.matched:
+                located = next(
+                    (
+                        chunk
+                        for chunk in chunks
+                        if term_matches(term, _canon_tokens(chunk.content))
+                    ),
+                    None,
+                )
+                if located is None:
+                    continue
+                hits.append(
+                    EvidenceHit(
+                        criterion=line.name,
+                        term=term,
+                        line_start=located.line_start,
+                        line_end=located.line_end,
+                        excerpt=located.content[:240],
+                    )
+                )
+        return EvidenceView(available=True, hits=tuple(hits))
 
     async def _authorize_view(self, actor: CurrentUser, submission: Submission) -> None:
         if submission.participant_id == actor.id:

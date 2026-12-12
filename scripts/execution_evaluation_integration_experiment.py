@@ -63,6 +63,8 @@ def _api_main(database_url: str, host: str, port: int, artifact_root: str, ready
         "execution_wall_timeout_seconds": 5.0,
         "evaluation_stale_after_seconds": 30,
         "evaluation_embedded_worker": False,
+        "auth_allow_user_header": True,
+        "ingestion_embedded_worker": False,
     }
     kwargs.update(overrides)
     app = create_app(Settings(**kwargs))

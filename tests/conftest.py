@@ -92,6 +92,7 @@ async def app(tmp_path: Path, database_url: str):
         artifact_root=tmp_path / "artifacts",
         log_level="WARNING",
         evaluation_embedded_worker=False,
+        ingestion_embedded_worker=False,
     )
     engine = create_async_engine(settings.database_url)
     try:

@@ -230,9 +230,52 @@ class LeaderboardEntryResponse(BaseModel):
     rank: int
     submission_id: UUID
     participant_id: UUID
+    display_name: str
     score: int
     completed_at: datetime
     evaluation_id: UUID
+
+
+class TermCoverageTermResponse(BaseModel):
+    criterion: str
+    weight: int
+    term: str
+    missing_count: int
+    scored_count: int
+    everyone_matched: bool
+    nobody_matched: bool
+
+
+class EvidenceHitResponse(BaseModel):
+    criterion: str
+    term: str
+    line_start: int
+    line_end: int
+    excerpt: str
+
+
+class EvidenceResponse(BaseModel):
+    available: bool
+    hits: list[EvidenceHitResponse]
+
+
+class SharedTextPairResponse(BaseModel):
+    submission_a: UUID
+    submission_b: UUID
+    participant_a: str
+    participant_b: str
+    shared_chunks: int
+    shared_chars: int
+
+
+class SharedTextResponse(BaseModel):
+    pairs: list[SharedTextPairResponse]
+
+
+class TermCoverageResponse(BaseModel):
+    empty_hand_ins: int
+    scored_count: int
+    terms: list[TermCoverageTermResponse]
 
 
 class LeaderboardResponse(BaseModel):

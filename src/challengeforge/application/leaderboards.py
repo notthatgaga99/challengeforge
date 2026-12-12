@@ -17,6 +17,7 @@ class LeaderboardEntryView:
     rank: int
     submission_id: UUID
     participant_id: UUID
+    display_name: str
     score: int
     completed_at: datetime
     evaluation_id: UUID
@@ -65,6 +66,7 @@ class LeaderboardService:
                     rank=r["rank"],
                     submission_id=r["submission_id"],
                     participant_id=r["participant_id"],
+                    display_name=r["display_name"],
                     score=r["score"],
                     completed_at=r["completed_at"],
                     evaluation_id=r["evaluation_id"],

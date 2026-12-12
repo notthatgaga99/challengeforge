@@ -127,6 +127,8 @@ def _api_main(
         "evaluation_max_workers": 1,
         "request_profiling_enabled": True,
         "evaluation_embedded_worker": False,
+        "auth_allow_user_header": True,
+        "ingestion_embedded_worker": False,
     }
     kwargs.update(settings_overrides)
     settings = Settings(**kwargs)

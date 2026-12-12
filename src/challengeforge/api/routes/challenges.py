@@ -23,8 +23,14 @@ from challengeforge.api.schemas import (
     RubricTermsResponse,
     EvaluationBacklogResponse,
     EvaluationResponse,
+    EvidenceHitResponse,
+    EvidenceResponse,
     LeaderboardEntryResponse,
     LeaderboardResponse,
+    SharedTextPairResponse,
+    SharedTextResponse,
+    TermCoverageResponse,
+    TermCoverageTermResponse,
     OrganizerEvaluationQueueResponse,
     SubmissionCreateRequest,
     SubmissionResponse,
@@ -257,11 +263,65 @@ async def get_challenge_leaderboard(
                 rank=e.rank,
                 submission_id=e.submission_id,
                 participant_id=e.participant_id,
+                display_name=e.display_name,
                 score=e.score,
                 completed_at=e.completed_at,
                 evaluation_id=e.evaluation_id,
             )
             for e in view.entries
+        ],
+    )
+
+
+@router.get(
+    "/challenges/{challenge_id}/shared-text",
+    response_model=SharedTextResponse,
+)
+async def get_shared_text(
+    challenge_id: UUID,
+    actor: CurrentUser = Depends(get_current_user),
+    service: ChallengeService = Depends(challenge_service),
+) -> SharedTextResponse:
+    view = await service.shared_text(actor, challenge_id)
+    return SharedTextResponse(
+        pairs=[
+            SharedTextPairResponse(
+                submission_a=pair.submission_a,
+                submission_b=pair.submission_b,
+                participant_a=pair.participant_a,
+                participant_b=pair.participant_b,
+                shared_chunks=pair.shared_chunks,
+                shared_chars=pair.shared_chars,
+            )
+            for pair in view.pairs
+        ]
+    )
+
+
+@router.get(
+    "/challenges/{challenge_id}/term-coverage",
+    response_model=TermCoverageResponse,
+)
+async def get_term_coverage(
+    challenge_id: UUID,
+    actor: CurrentUser = Depends(get_current_user),
+    service: ChallengeService = Depends(challenge_service),
+) -> TermCoverageResponse:
+    view = await service.term_coverage(actor, challenge_id)
+    return TermCoverageResponse(
+        empty_hand_ins=view.empty_hand_ins,
+        scored_count=view.scored_count,
+        terms=[
+            TermCoverageTermResponse(
+                criterion=item.criterion,
+                weight=item.weight,
+                term=item.term,
+                missing_count=item.missing_count,
+                scored_count=item.scored_count,
+                everyone_matched=item.everyone_matched,
+                nobody_matched=item.nobody_matched,
+            )
+            for item in view.terms
         ],
     )
 
@@ -398,6 +458,31 @@ async def cancel_submission(
 ) -> SubmissionResponse:
     item = await service.cancel(actor, submission_id)
     return serialize_submission(item)
+
+
+@router.get(
+    "/submissions/{submission_id}/evidence",
+    response_model=EvidenceResponse,
+)
+async def get_submission_evidence(
+    submission_id: UUID,
+    actor: CurrentUser = Depends(get_current_user),
+    service: EvaluationService = Depends(evaluation_service),
+) -> EvidenceResponse:
+    view = await service.evidence_for_submission(actor, submission_id)
+    return EvidenceResponse(
+        available=view.available,
+        hits=[
+            EvidenceHitResponse(
+                criterion=hit.criterion,
+                term=hit.term,
+                line_start=hit.line_start,
+                line_end=hit.line_end,
+                excerpt=hit.excerpt,
+            )
+            for hit in view.hits
+        ],
+    )
 
 
 @router.get(

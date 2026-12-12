@@ -421,6 +421,8 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         db_max_overflow=5,
         evaluation_fake_work_ms=15,
         evaluation_embedded_worker=False,
+        auth_allow_user_header=True,
+        ingestion_embedded_worker=False,
     )
     server = UvicornThread(create_app(settings), "127.0.0.1", port)
     server.start()

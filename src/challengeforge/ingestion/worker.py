@@ -216,3 +216,50 @@ class IngestionWorker:
                     )
                 except asyncio.TimeoutError:
                     pass
+
+
+async def _guard_embedded_ingestion(worker: IngestionWorker) -> None:
+    try:
+        await worker.run_forever()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        log.exception("embedded_ingestion_crashed worker_id=%s", worker.worker_id)
+
+
+def start_embedded_ingestion(
+    settings: Settings,
+) -> tuple[IngestionWorker, asyncio.Task[None]] | None:
+    """Chunk artifacts on the app's event loop. None when a separate process owns it."""
+    if not settings.ingestion_enabled or not settings.ingestion_embedded_worker:
+        return None
+    from challengeforge.persistence.session import get_session_factory
+    from challengeforge.storage.factory import build_artifact_storage
+
+    worker = IngestionWorker(
+        worker_id="app-ingest",
+        session_factory=get_session_factory(),
+        storage=build_artifact_storage(settings),
+        settings=settings,
+    )
+    task = asyncio.create_task(
+        _guard_embedded_ingestion(worker), name="ingestion-embedded"
+    )
+    return worker, task
+
+
+async def stop_embedded_ingestion(
+    handle: tuple[IngestionWorker, asyncio.Task[None]] | None,
+) -> None:
+    if handle is None:
+        return
+    worker, task = handle
+    worker.request_stop()
+    try:
+        await asyncio.wait_for(asyncio.shield(task), timeout=10)
+    except TimeoutError:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass

@@ -106,6 +106,7 @@ async def test_mark_succeeded_upserts_leaderboard_and_ranks():
             assert ranked[0]["submission_id"] == sub_a
             assert ranked[0]["rank"] == 1
             assert ranked[0]["score"] == 90
+            assert ranked[0]["display_name"] == "Pat Participant"
             assert ranked[1]["submission_id"] == sub_b
             assert ranked[1]["rank"] == 2
     finally:
