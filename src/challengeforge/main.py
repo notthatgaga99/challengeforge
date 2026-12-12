@@ -17,7 +17,7 @@ from challengeforge.config import Settings, get_settings
 from challengeforge.observability import configure_logging
 from challengeforge.persistence.seed import seed_dev_users
 from challengeforge.persistence.session import dispose_engine, get_session_factory, init_engine
-from challengeforge.storage.filesystem import LocalFilesystemStorage
+from challengeforge.storage.factory import build_artifact_storage
 from challengeforge.web.routes import router as web_router
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     configure_logging(settings.log_level)
     init_engine(settings)
-    LocalFilesystemStorage(settings.artifact_root)
+    build_artifact_storage(settings)
     factory = get_session_factory()
     async with factory() as session:
         await seed_dev_users(session)

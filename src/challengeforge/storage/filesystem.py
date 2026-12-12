@@ -5,6 +5,8 @@ from typing import Iterable
 import os
 import shutil
 
+from challengeforge.storage.keys import validate_artifact_key, validate_key_prefix
+
 
 class LocalFilesystemStorage:
     def __init__(self, root: Path) -> None:
@@ -12,8 +14,7 @@ class LocalFilesystemStorage:
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _resolve(self, key: str) -> Path:
-        if not key or key.startswith("/") or ".." in Path(key).parts:
-            raise ValueError("Invalid artifact key.")
+        validate_artifact_key(key)
         root = self.root.resolve()
         path = (root / key).resolve()
         try:
@@ -96,11 +97,14 @@ class LocalFilesystemStorage:
         return removed
 
     def iter_keys(self, prefix: str = "") -> Iterable[str]:
+        if prefix:
+            validate_key_prefix(prefix)
+        return self._iter_keys(prefix)
+
+    def _iter_keys(self, prefix: str) -> Iterable[str]:
         root = self.root.resolve()
         base = root
         if prefix:
-            if prefix.startswith("/") or ".." in Path(prefix).parts:
-                raise ValueError("Invalid prefix.")
             base = (root / prefix).resolve()
             try:
                 base.relative_to(root)

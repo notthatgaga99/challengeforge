@@ -5,7 +5,27 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Outbox HTTP Webhook Sink (current)
+## S3-compatible artifact storage (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** `S3ArtifactStorage` on the existing protocol; **HOLD** filesystem as the laptop default |
+| Config | `ARTIFACT_BACKEND=filesystem\|s3`; bucket + optional endpoint; boto3 is the `s3` extra |
+| Concepts learned | Vendor seam vs use-case code; PutObject is atomic per object; staging stays local; DeleteObject idempotence vs “was removed” |
+| Alternatives understood | Filesystem only · boto3 in services · protocol adapter |
+| Evidence | ADR 0022, `docs/s3-artifact-storage-design.md`, `storage/s3.py`, tests |
+| Unchanged | Blob-then-metadata, compensating delete, orphan grace (ADR 0009) |
+
+Suggested interview prompts:
+
+1. Why does the submission service not import boto3?  
+2. Where do bytes live before `PutObject`, and why?  
+3. Why is the default still the filesystem?  
+4. S3 delete succeeds when the key is already gone. What should `delete` return, and why?
+
+---
+
+## Outbox HTTP Webhook Sink
 
 | Field | Entry |
 |---|---|

@@ -13,6 +13,13 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://challengeforge:challengeforge@localhost:5432/challengeforge"
     )
     artifact_root: Path = Path("./data/artifacts")
+    # ADR 0022: filesystem is the laptop default; s3 is the same protocol.
+    artifact_backend: Literal["filesystem", "s3"] = "filesystem"
+    artifact_s3_bucket: str | None = None
+    artifact_s3_endpoint_url: str | None = None
+    artifact_s3_region: str = "us-east-1"
+    artifact_s3_access_key_id: str | None = None
+    artifact_s3_secret_access_key: str | None = None
     log_level: str = "INFO"
     db_pool_size: int = 5
     db_max_overflow: int = 5

@@ -19,7 +19,7 @@ from challengeforge.persistence.repositories import UserRepository
 from challengeforge.persistence.session import get_session_factory
 from challengeforge.request_profile import current_profile, timed_stage
 from challengeforge.storage.base import ArtifactStorage
-from challengeforge.storage.filesystem import LocalFilesystemStorage
+from challengeforge.storage.factory import build_artifact_storage
 
 USER_HEADER = APIKeyHeader(name="X-User-Id", auto_error=False)
 
@@ -43,7 +43,7 @@ async def get_db_session(
 
 
 def get_storage(settings: Settings = Depends(get_app_settings)) -> ArtifactStorage:
-    return LocalFilesystemStorage(settings.artifact_root)
+    return build_artifact_storage(settings)
 
 
 def get_uow(

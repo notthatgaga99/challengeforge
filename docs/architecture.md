@@ -33,7 +33,7 @@ FastAPI process  (/api/v1 + server-rendered pages)
 | `application` | Use cases and transaction boundaries |
 | `domain` | Entities, roles, submission/evaluation state machines |
 | `persistence` | SQLAlchemy models and repositories; maps to domain objects |
-| `storage` | `ArtifactStorage` protocol + filesystem implementation |
+| `storage` | `ArtifactStorage` protocol; filesystem default, optional S3 adapter |
 | `identity` | Development `CurrentUser` resolution (replaceable) |
 | `worker` | Polls/claims/completes evaluation jobs via PostgreSQL |
 
@@ -117,7 +117,9 @@ See [`concurrency-design.md`](concurrency-design.md) and
 ## 6. Artifact-storage boundary
 
 Submission bytes are not stored in PostgreSQL. `ArtifactStorage.put/get/exists/delete`
-is the storage API the application uses. Slice 1 writes under `./data/artifacts`.
+is the storage API the application uses. The laptop default writes under
+`./data/artifacts`. `ARTIFACT_BACKEND=s3` uses the same protocol (ADR 0022);
+boto3 stays behind `ObjectClient` and is an optional extra.
 
 **Consistency:** blob-first write order (never a committed key without bytes),
 compensating delete when metadata commit fails, previous-key GC on replace, and
@@ -164,8 +166,9 @@ authenticated subject + action (`submission_create`, `artifact_upload`,
 `RATE_LIMIT_ENABLED=false`. Idempotent create replays do not consume quota.
 Artifact HTTP uploads check budget before the body is streamed.
 
-Replacing the filesystem with object storage later should not change submission
-use cases — the dual-write problem remains behind the same protocol.
+Object storage does not change submission use cases. The dual-write problem
+stays behind the same protocol: blob (or PutObject) first, metadata commit
+second, compensating delete on failure.
 
 ## 7. Current capacity assumptions
 
