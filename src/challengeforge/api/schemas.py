@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from challengeforge.domain.models import MAX_EVALUATION_CRITERIA
+
 
 class HackathonCreateRequest(BaseModel):
     title: str
@@ -21,9 +23,9 @@ class HackathonResponse(BaseModel):
 
 
 class EvaluationCriterionRequest(BaseModel):
-    name: str
-    description: str
-    weight: int = Field(default=1, ge=1)
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(min_length=1, max_length=500)
+    weight: int = Field(default=1, ge=1, le=100)
 
 
 class ChallengeSpecificationRequest(BaseModel):
@@ -35,7 +37,9 @@ class ChallengeCreateRequest(BaseModel):
     description: str
     constraints: str = ""
     specification: ChallengeSpecificationRequest
-    evaluation_criteria: list[EvaluationCriterionRequest] = Field(default_factory=list)
+    evaluation_criteria: list[EvaluationCriterionRequest] = Field(
+        default_factory=list, max_length=MAX_EVALUATION_CRITERIA
+    )
 
 
 class EvaluationCriterionResponse(BaseModel):

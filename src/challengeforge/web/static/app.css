@@ -73,6 +73,13 @@ button {
   margin-top: 0.4rem;
 }
 button.secondary { background: var(--muted); }
+.criterion-row {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0.6rem 0;
+  padding: 0.2rem 0.8rem 0.6rem;
+}
+.criterion-row legend { padding: 0 0.3rem; }
 .banner {
   padding: 0.6rem 0.8rem;
   border-radius: 8px;

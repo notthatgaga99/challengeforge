@@ -3,7 +3,12 @@ from uuid import UUID
 from challengeforge.application import UnitOfWork, require_non_empty, require_organizer
 from challengeforge.domain.enums import ChallengeStatus, HackathonStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied, ValidationFailed
-from challengeforge.domain.models import Challenge, Submission
+from challengeforge.domain.models import (
+    MAX_CRITERION_WEIGHT,
+    MAX_EVALUATION_CRITERIA,
+    Challenge,
+    Submission,
+)
 from challengeforge.identity import CurrentUser
 
 
@@ -57,13 +62,25 @@ class ChallengeService:
         title = require_non_empty(title, "title")
         description = require_non_empty(description, "description")
         specification_body = require_non_empty(specification_body, "specification")
+        if len(criteria) > MAX_EVALUATION_CRITERIA:
+            raise ValidationFailed(
+                f"A challenge can have at most {MAX_EVALUATION_CRITERIA} evaluation criteria."
+            )
         parsed: list[tuple[str, str, int]] = []
+        seen: set[str] = set()
         for name, criterion_description, weight in criteria:
-            if weight < 1:
-                raise ValidationFailed("Evaluation criterion weight must be >= 1.")
+            if weight < 1 or weight > MAX_CRITERION_WEIGHT:
+                raise ValidationFailed(
+                    f"Evaluation criterion weight must be from 1 to {MAX_CRITERION_WEIGHT}."
+                )
+            cleaned_name = require_non_empty(name, "criterion name")
+            key = cleaned_name.casefold()
+            if key in seen:
+                raise ValidationFailed("Evaluation criterion names must be unique.")
+            seen.add(key)
             parsed.append(
                 (
-                    require_non_empty(name, "criterion name"),
+                    cleaned_name,
                     require_non_empty(criterion_description, "criterion description"),
                     weight,
                 )

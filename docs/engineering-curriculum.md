@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Server sessions (current)
+## Organizer criteria (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** the existing criteria list; the form now sends every row |
+| What the user sees | Add and remove weighted criteria, up to 20, names unique ignoring case |
+| Concepts learned | A local UI should use the same limits the API enforces, so the cap still holds when another client appears |
+| Alternatives understood | One hardcoded criterion · prefix stemming so `retries` matches `retry` |
+| Not taken | Prefix matching. It marks unrelated words once write-ups get longer |
+| Evidence | `organizer.html`, `MAX_EVALUATION_CRITERIA`, API tests |
+
+---
+
+## Server sessions
 
 | Field | Entry |
 |---|---|

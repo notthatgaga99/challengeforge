@@ -48,6 +48,84 @@ async def test_create_and_retrieve_challenge(client):
     assert fetched.json()["evaluation_criteria"][0]["name"] == "Complexity"
 
 
+async def test_challenge_accepts_several_weighted_criteria(client):
+    hackathon = (
+        await client.post(
+            "/api/v1/hackathons",
+            headers=organizer_headers(),
+            json={"title": "Cup", "description": "Event"},
+        )
+    ).json()
+    created = await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/challenges",
+        headers=organizer_headers(),
+        json={
+            "title": "Retries and logs",
+            "description": "Explain both.",
+            "constraints": "",
+            "specification": {"body": "Describe the client."},
+            "evaluation_criteria": [
+                {"name": "Retry", "description": "Client retries failed calls", "weight": 1},
+                {"name": "Logging", "description": "Writes structured logs", "weight": 3},
+            ],
+        },
+    )
+    assert created.status_code == 201
+    by_name = {
+        item["name"]: item["weight"] for item in created.json()["evaluation_criteria"]
+    }
+    assert by_name == {"Retry": 1, "Logging": 3}
+
+
+async def test_challenge_rejects_duplicate_criterion_names(client):
+    hackathon = (
+        await client.post(
+            "/api/v1/hackathons",
+            headers=organizer_headers(),
+            json={"title": "Cup", "description": "Event"},
+        )
+    ).json()
+    created = await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/challenges",
+        headers=organizer_headers(),
+        json={
+            "title": "Dup",
+            "description": "Dup",
+            "specification": {"body": "Spec"},
+            "evaluation_criteria": [
+                {"name": "Retry", "description": "First", "weight": 1},
+                {"name": "retry", "description": "Second", "weight": 2},
+            ],
+        },
+    )
+    assert created.status_code == 422
+    assert "unique" in created.json()["error"]["message"]
+
+
+async def test_challenge_rejects_more_than_twenty_criteria(client):
+    hackathon = (
+        await client.post(
+            "/api/v1/hackathons",
+            headers=organizer_headers(),
+            json={"title": "Cup", "description": "Event"},
+        )
+    ).json()
+    created = await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/challenges",
+        headers=organizer_headers(),
+        json={
+            "title": "Too many",
+            "description": "Too many",
+            "specification": {"body": "Spec"},
+            "evaluation_criteria": [
+                {"name": f"Criterion {i}", "description": "Look for this", "weight": 1}
+                for i in range(21)
+            ],
+        },
+    )
+    assert created.status_code == 422
+
+
 async def test_create_retrieve_and_list_submissions(client):
     challenge = await published_challenge(client)
     created = await client.post(

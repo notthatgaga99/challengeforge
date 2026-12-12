@@ -21,9 +21,8 @@
     <label>Description <textarea name="description" required></textarea></label>
     <label>Constraints <textarea name="constraints"></textarea></label>
     <label>Specification <textarea name="specification" required rows="8"></textarea></label>
-    <label>Criterion name <input name="criterion_name" required></label>
-    <label>Criterion description <input name="criterion_description" required></label>
-    <label>Weight <input name="weight" type="number" min="1" value="1" required></label>
+    <div id="criteria-list"></div>
+    <button id="add-criterion" type="button" class="secondary">Add criterion</button>
     <button type="submit">Create challenge</button>
   </form>
 
@@ -58,6 +57,33 @@
 
     document.getElementById("refresh-queue-btn").onclick = () => refreshQueue();
 
+    const criteriaList = document.getElementById("criteria-list");
+    const addCriterion = document.getElementById("add-criterion");
+    const MAX_CRITERIA = 20;
+
+    function addCriterionRow() {
+      if (criteriaList.children.length >= MAX_CRITERIA) return;
+      const row = document.createElement("fieldset");
+      row.className = "criterion-row";
+      row.innerHTML = `
+        <legend>Criterion</legend>
+        <label>Name <input name="criterion_name" required maxlength="120"></label>
+        <label>What to look for <input name="criterion_description" required maxlength="500"></label>
+        <label>Weight <input name="weight" type="number" min="1" max="100" value="1" required></label>
+        <button type="button" class="secondary remove-criterion">Remove</button>
+      `;
+      row.querySelector(".remove-criterion").addEventListener("click", () => {
+        if (criteriaList.children.length === 1) return;
+        row.remove();
+        addCriterion.disabled = false;
+      });
+      criteriaList.appendChild(row);
+      addCriterion.disabled = criteriaList.children.length >= MAX_CRITERIA;
+    }
+
+    addCriterion.addEventListener("click", addCriterionRow);
+    addCriterionRow();
+
     document.getElementById("hackathon-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
       const data = Object.fromEntries(new FormData(ev.target).entries());
@@ -71,22 +97,26 @@
       ev.preventDefault();
       const form = new FormData(ev.target);
       const hackathonId = form.get("hackathon_id");
+      const evaluation_criteria = [...criteriaList.querySelectorAll(".criterion-row")].map((row) => ({
+        name: row.querySelector("[name=criterion_name]").value.trim(),
+        description: row.querySelector("[name=criterion_description]").value.trim(),
+        weight: Number(row.querySelector("[name=weight]").value),
+      }));
       const payload = {
         title: form.get("title"),
         description: form.get("description"),
         constraints: form.get("constraints") || "",
         specification: { body: form.get("specification") },
-        evaluation_criteria: [{
-          name: form.get("criterion_name"),
-          description: form.get("criterion_description"),
-          weight: Number(form.get("weight")),
-        }],
+        evaluation_criteria,
       };
       await CF.api(`/api/v1/hackathons/${hackathonId}/challenges`, {
         method: "POST",
         body: JSON.stringify(payload),
       });
       CF.banner("Challenge created as draft.");
+      ev.target.reset();
+      criteriaList.replaceChildren();
+      addCriterionRow();
       await refreshSelects();
     });
 

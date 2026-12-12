@@ -42,6 +42,11 @@ class ChallengeSpecification:
     updated_at: datetime
 
 
+# Enough for a real rubric, small enough that one create cannot write unbounded rows.
+MAX_EVALUATION_CRITERIA = 20
+MAX_CRITERION_WEIGHT = 100
+
+
 @dataclass(frozen=True)
 class EvaluationCriterion:
     id: UUID

@@ -21,6 +21,13 @@ the challenge, so the leaderboard could not be explained.
    no text, so every term is missing and the score is 0.
 6. Progressive and synthetic experiment modes keep their own scores.
 
-## 3. Non-goals
+## 3. How criteria are defined
+
+The organizer form sends the same list the API already stores. Up to 20
+criteria, each weight from 1 to 100, names unique ignoring case. The rubric
+still matches whole tokens. A prefix rule (`retry` inside `retries`) would
+mark unrelated words once write-ups get longer, so it is not used.
+
+## 4. Non-goals
 
 Synonyms, embeddings, partial credit inside a word, human review queues.
