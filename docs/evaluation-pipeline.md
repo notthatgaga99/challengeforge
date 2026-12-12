@@ -105,6 +105,10 @@ Entry point:
 python -m challengeforge.worker --worker-id worker-a
 ```
 
+The API process runs the same loop when `evaluation_embedded_worker` is true
+(the default, ADR 0028). Set it false when this process must not claim jobs.
+A separate worker process still uses the command above.
+
 Loop:
 
 1. Recover stale RUNNING rows

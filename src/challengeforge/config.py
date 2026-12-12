@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     evaluation_stale_after_seconds: int = 30
     evaluation_max_attempts: int = 3
     evaluation_poll_interval_seconds: float = 0.25
+    # The API process claims jobs so one uvicorn scores submissions.
+    # Set false when a separate worker process owns the queue.
+    evaluation_embedded_worker: bool = True
     evaluation_fake_work_ms: int = 50
     # Ingestion worker (artifact PARSE→NORMALIZE→READY)
     ingestion_enabled: bool = True

@@ -11,16 +11,17 @@ This version is designed around one event on a laptop:
 - Challenge browsing, challenge retrieval, submission create, submission status
 
 It is **not** sized as a distributed system. Postgres is the only extra
-required store. Evaluation workers are optional sibling processes of the same
-modular monolith (same code, same database)—not microservices.
+required store. The API process runs the evaluation loop by default
+(ADR 0028). Extra evaluation workers are optional sibling processes of the
+same modular monolith (same code, same database)—not microservices.
 
 ```text
 Browser (minimal UI)
     |
     v
-FastAPI process  (/api/v1 + server-rendered pages)
+FastAPI process  (/api/v1 + server-rendered pages + evaluation loop)
     |
-    +--> PostgreSQL  <--+-- evaluation worker process(es)
+    +--> PostgreSQL  <--+-- optional extra evaluation worker process(es)
     +--> Local filesystem (artifacts)
 ```
 
@@ -179,7 +180,7 @@ second, compensating delete on failure.
 | Concurrent users | 150–200 |
 | Sustained interactive rps | ~20–40 on a quiet laptop with isolated load gen |
 | Burst rps | ~50 (host-limited) |
-| Process | 1 uvicorn API process + optional evaluation worker process(es) |
+| Process | 1 uvicorn process, which also claims evaluation jobs. Extra worker processes are optional |
 | Cache | none |
 | Queue | PostgreSQL evaluations table |
 | Expensive plane | Resource-Aware Runtime v1 (budgets, pressure, adaptive concurrency) |

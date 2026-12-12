@@ -75,11 +75,11 @@ class EvaluationWorker:
                 enabled=False,
             )
 
-    def _factory(self) -> async_sessionmaker[AsyncSession]:
-        return self._session_factory or get_session_factory()
-
     def request_stop(self) -> None:
         self._stop = True
+
+    def _factory(self) -> async_sessionmaker[AsyncSession]:
+        return self._session_factory or get_session_factory()
 
     def _sample_resources(self) -> dict:
         sample = {
@@ -670,6 +670,43 @@ class EvaluationWorker:
             else:
                 idle += 1
                 await asyncio.sleep(self.settings.evaluation_poll_interval_seconds)
+
+
+async def _guard_embedded(worker: EvaluationWorker) -> None:
+    try:
+        await worker.run_forever()
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.exception("embedded_worker_crashed", worker_id=worker.worker_id)
+
+
+def start_embedded_worker(
+    settings: Settings,
+) -> tuple[EvaluationWorker, asyncio.Task[None]] | None:
+    """Claim jobs on the app's event loop. None when a separate worker owns the queue."""
+    if not settings.evaluation_embedded_worker:
+        return None
+    worker = EvaluationWorker(settings, worker_id="app")
+    task = asyncio.create_task(_guard_embedded(worker), name="evaluation-embedded")
+    return worker, task
+
+
+async def stop_embedded_worker(
+    handle: tuple[EvaluationWorker, asyncio.Task[None]] | None,
+) -> None:
+    if handle is None:
+        return
+    worker, task = handle
+    worker.request_stop()
+    try:
+        await asyncio.wait_for(asyncio.shield(task), timeout=10)
+    except TimeoutError:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 async def run_worker(settings: Settings | None = None, worker_id: str | None = None) -> None:

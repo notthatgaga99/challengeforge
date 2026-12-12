@@ -549,6 +549,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         db_max_overflow=4,
         evaluation_max_workers=1,
         request_profiling_enabled=True,
+        evaluation_embedded_worker=False,
     )
     server = UvicornThread(create_app(settings), "127.0.0.1", port)
     server.start()

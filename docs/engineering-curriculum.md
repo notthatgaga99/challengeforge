@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Submission write-up (current)
+## Embedded evaluation worker (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** the existing worker loop inside the app process |
+| What the user sees | A submitted write-up reaches a score without a second process |
+| Concepts learned | `SKIP LOCKED` already allows the app loop and `python -m challengeforge.worker` to claim different rows. The lifespan must not dispose the engine the API is using |
+| Alternatives understood | Score inside the submit request · leave the CLI as the only scorer |
+| Evidence | `evaluation_embedded_worker`, lifespan start/stop, API test that waits without `drain` |
+| Unchanged | Experiments and the test app keep the flag off so they do not join the measured pool |
+
+---
+
+## Submission write-up
 
 | Field | Entry |
 |---|---|

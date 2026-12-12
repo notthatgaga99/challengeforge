@@ -234,6 +234,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         artifact_root=ROOT / "data" / "adaptive-eval-artifacts",
         log_level="WARNING",
         evaluation_progressive_mode="legacy",
+        evaluation_embedded_worker=False,
     )
     server = UvicornThread(create_app(api), "127.0.0.1", port)
     server.start()

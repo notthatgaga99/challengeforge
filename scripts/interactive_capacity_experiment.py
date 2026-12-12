@@ -603,6 +603,7 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
         evaluation_max_workers=worker_count,
         evaluation_max_concurrent_heavy=1,
         evaluation_light_bypass_limit=2,
+        evaluation_embedded_worker=False,
     )
     server = UvicornThread(create_app(settings), "127.0.0.1", port)
     server.start()
