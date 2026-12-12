@@ -11,9 +11,14 @@ import re
 from dataclasses import dataclass
 from typing import Sequence
 
+from challengeforge.domain.exceptions import ValidationFailed
 from challengeforge.domain.models import EvaluationCriterion
 
-EVALUATOR_NAME = "criteria_rubric_v1"
+EVALUATOR_NAME = "criteria_rubric_v2"
+# v1 breakdowns stay visible. New scores use the explicit-term rule.
+_VISIBLE_EVALUATORS = frozenset({EVALUATOR_NAME, "criteria_rubric_v1"})
+MAX_MATCH_TERMS = 12
+MAX_MATCH_TERM_CHARS = 80
 
 _WORD = re.compile(r"[a-z0-9]{2,}")
 _STOPWORDS = frozenset(
@@ -84,6 +89,7 @@ def artifact_text(data: bytes | None, *, max_chars: int = 200_000) -> str:
 
 
 def terms_for(name: str, description: str) -> tuple[str, ...]:
+    """Fallback answer key when the organizer did not write match terms."""
     raw = f"{name} {description}".lower()
     seen: list[str] = []
     for token in _WORD.findall(raw):
@@ -93,18 +99,92 @@ def terms_for(name: str, description: str) -> tuple[str, ...]:
     return tuple(seen)
 
 
+def canonical(token: str) -> str:
+    """Fold a regular English plural onto its singular form.
+
+    Whole tokens only. ``retries`` and ``retry`` meet. ``article`` does not
+    meet ``art``, and ``retrying`` does not meet ``retry``.
+    """
+    if len(token) >= 5 and token.endswith("ies"):
+        return token[:-3] + "y"
+    if len(token) >= 4 and (
+        token.endswith("ches") or token.endswith("shes") or (
+            token.endswith("es") and token[-3] in "sxz"
+        )
+    ):
+        return token[:-2]
+    if len(token) >= 4 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
+def _canon_tokens(text: str) -> tuple[str, ...]:
+    return tuple(canonical(token) for token in _WORD.findall((text or "").lower()))
+
+
+def term_matches(term: str, haystack: tuple[str, ...]) -> bool:
+    """True when the term's words appear in order as whole tokens."""
+    needle = _canon_tokens(term)
+    if not needle:
+        return False
+    width = len(needle)
+    return any(haystack[index : index + width] == needle for index in range(len(haystack) - width + 1))
+
+
+def normalize_match_terms(terms: Sequence[str]) -> tuple[str, ...]:
+    """Organizer-authored terms. Empty means the caller may fall back."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in terms:
+        text = " ".join((raw or "").split())
+        if not text:
+            continue
+        if len(text) > MAX_MATCH_TERM_CHARS:
+            raise ValidationFailed(
+                f"A match term must be at most {MAX_MATCH_TERM_CHARS} characters."
+            )
+        if not _WORD.search(text.lower()):
+            raise ValidationFailed("A match term needs at least one word.")
+        key = text.casefold()
+        if key in seen:
+            raise ValidationFailed("Match terms must be unique.")
+        seen.add(key)
+        cleaned.append(text)
+    if len(cleaned) > MAX_MATCH_TERMS:
+        raise ValidationFailed(
+            f"A criterion can have at most {MAX_MATCH_TERMS} match terms."
+        )
+    return tuple(cleaned)
+
+
+def scored_terms(criterion: EvaluationCriterion) -> tuple[str, ...]:
+    authored = tuple(part.strip() for part in criterion.match_terms if part and part.strip())
+    if authored:
+        return authored
+    return terms_for(criterion.name, criterion.description)
+
+
+def preview_scored_terms(
+    name: str, description: str, match_terms: Sequence[str]
+) -> tuple[str, ...]:
+    authored = normalize_match_terms(match_terms)
+    if authored:
+        return authored
+    return terms_for(name, description)
+
+
 def score_rubric(text: str, criteria: Sequence[EvaluationCriterion]) -> RubricResult:
     """Score 0 when there is nothing to match. Weights must already be >= 1."""
-    haystack = set(_WORD.findall((text or "").lower()))
+    haystack = _canon_tokens(text or "")
     lines: list[CriterionBreakdown] = []
     scaled = 0
     total_weight = 0
     for criterion in criteria:
         weight = max(1, int(criterion.weight))
         total_weight += weight
-        wanted = terms_for(criterion.name, criterion.description)
-        matched = tuple(term for term in wanted if term in haystack)
-        missing = tuple(term for term in wanted if term not in haystack)
+        wanted = scored_terms(criterion)
+        matched = tuple(term for term in wanted if term_matches(term, haystack))
+        missing = tuple(term for term in wanted if not term_matches(term, haystack))
         if wanted:
             # coverage * 1000, then * weight, integer division
             scaled += weight * (len(matched) * 1000 // len(wanted))
@@ -126,7 +206,7 @@ def score_rubric(text: str, criteria: Sequence[EvaluationCriterion]) -> RubricRe
 
 def public_criteria(metadata: dict | None) -> tuple[CriterionBreakdown, ...]:
     """Participant-facing lines. Other evaluator metadata stays internal."""
-    if not metadata or metadata.get("evaluator") != EVALUATOR_NAME:
+    if not metadata or metadata.get("evaluator") not in _VISIBLE_EVALUATORS:
         return ()
     rows = metadata.get("criteria") or []
     parsed: list[CriterionBreakdown] = []

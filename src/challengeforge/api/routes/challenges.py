@@ -15,6 +15,9 @@ from challengeforge.api.deps import (
 from challengeforge.api.routes.hackathons import serialize_challenge
 from challengeforge.api.schemas import (
     ChallengeResponse,
+    ChallengeRubricUpdateRequest,
+    RubricTermsRequest,
+    RubricTermsResponse,
     EvaluationBacklogResponse,
     CriterionScoreResponse,
     EvaluationResponse,
@@ -25,7 +28,8 @@ from challengeforge.api.schemas import (
     SubmissionResponse,
     SubmissionUpdateRequest,
 )
-from challengeforge.application import UnitOfWork
+from challengeforge.application import UnitOfWork, require_organizer
+from challengeforge.application.rubric import preview_scored_terms
 from challengeforge.application.challenges import ChallengeService
 from challengeforge.application.evaluations import (
     EvaluationBacklogStatus,
@@ -150,6 +154,38 @@ async def get_challenge(
 ) -> ChallengeResponse:
     item = await service.get_challenge(actor, challenge_id)
     return serialize_challenge(item)
+
+
+@router.put("/challenges/{challenge_id}/rubric", response_model=ChallengeResponse)
+async def replace_draft_rubric(
+    challenge_id: UUID,
+    payload: ChallengeRubricUpdateRequest,
+    actor: CurrentUser = Depends(get_current_user),
+    service: ChallengeService = Depends(challenge_service),
+) -> ChallengeResponse:
+    item = await service.replace_draft_rubric(
+        actor,
+        challenge_id,
+        specification_body=payload.specification.body,
+        criteria=[
+            (c.name, c.description, c.weight, tuple(c.match_terms))
+            for c in payload.evaluation_criteria
+        ],
+    )
+    return serialize_challenge(item)
+
+
+@router.post("/organizer/rubric-terms", response_model=RubricTermsResponse)
+async def preview_rubric_terms(
+    payload: RubricTermsRequest,
+    actor: CurrentUser = Depends(get_current_user),
+) -> RubricTermsResponse:
+    require_organizer(actor)
+    return RubricTermsResponse(
+        scored_terms=list(
+            preview_scored_terms(payload.name, payload.description, payload.match_terms)
+        )
+    )
 
 
 @router.post("/challenges/{challenge_id}/publish", response_model=ChallengeResponse)

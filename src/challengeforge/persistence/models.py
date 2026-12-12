@@ -130,6 +130,9 @@ class EvaluationCriterionRow(Base):
     name: Mapped[str] = mapped_column(Text, nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     weight: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    # Newline-separated words or phrases the score looks for. Blank keeps the
+    # older derivation from name and description.
+    match_terms: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
 
     challenge: Mapped[ChallengeRow] = relationship(back_populates="evaluation_criteria")
 

@@ -11,6 +11,7 @@ from challengeforge.api.schemas import (
     HackathonCreateRequest,
     HackathonResponse,
 )
+from challengeforge.application.rubric import scored_terms
 from challengeforge.application.challenges import ChallengeService
 from challengeforge.application.hackathons import HackathonService
 from challengeforge.domain.models import Challenge, Hackathon
@@ -46,7 +47,12 @@ def serialize_challenge(item: Challenge) -> ChallengeResponse:
         ),
         evaluation_criteria=[
             EvaluationCriterionResponse(
-                id=c.id, name=c.name, description=c.description, weight=c.weight
+                id=c.id,
+                name=c.name,
+                description=c.description,
+                weight=c.weight,
+                match_terms=list(c.match_terms),
+                scored_terms=list(scored_terms(c)),
             )
             for c in item.evaluation_criteria
         ],
@@ -137,7 +143,8 @@ async def create_challenge(
         constraints=payload.constraints,
         specification_body=payload.specification.body,
         criteria=[
-            (c.name, c.description, c.weight) for c in payload.evaluation_criteria
+            (c.name, c.description, c.weight, tuple(c.match_terms))
+            for c in payload.evaluation_criteria
         ],
     )
     return serialize_challenge(item)

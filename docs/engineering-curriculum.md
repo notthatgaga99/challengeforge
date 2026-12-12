@@ -5,7 +5,20 @@ Rolling log of fast-build curriculum milestones.
 
 ---
 
-## Organizer criteria (current)
+## Authored match terms (current)
+
+| Field | Entry |
+|---|---|
+| Decision | **KEEP** explicit terms as the answer key, with a whole-word plural fold |
+| What the user sees | Terms that count on the challenge, and a draft rubric that can be replaced before publish |
+| Concepts learned | The description explains the criterion. It should not be a hidden word list. Published scores stay tied to the terms that produced them |
+| Alternatives understood | Prefix match · stem the sentence forever · edit a published rubric · LLM judge |
+| Evidence | ADR 0025, `application/rubric.py`, `0019_criterion_match_terms`, tests |
+| Unchanged | Weights, the 0–100 coverage formula, v1 breakdowns still render |
+
+---
+
+## Organizer criteria
 
 | Field | Entry |
 |---|---|

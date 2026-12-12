@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. Term source and plural matching are amended by ADR 0025.
 
 ## Context
 

@@ -126,6 +126,100 @@ async def test_challenge_rejects_more_than_twenty_criteria(client):
     assert created.status_code == 422
 
 
+async def test_match_terms_round_trip_and_draft_replace(client):
+    hackathon = (
+        await client.post(
+            "/api/v1/hackathons",
+            headers=organizer_headers(),
+            json={"title": "Cup", "description": "Event"},
+        )
+    ).json()
+    created = await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/challenges",
+        headers=organizer_headers(),
+        json={
+            "title": "Retries",
+            "description": "Explain retries.",
+            "specification": {"body": "Describe the client."},
+            "evaluation_criteria": [
+                {
+                    "name": "Retry",
+                    "description": "Shown to participants.",
+                    "weight": 1,
+                    "match_terms": ["retry", "failed call"],
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201
+    criterion = created.json()["evaluation_criteria"][0]
+    assert criterion["match_terms"] == ["retry", "failed call"]
+    assert criterion["scored_terms"] == ["retry", "failed call"]
+    challenge_id = created.json()["id"]
+
+    replaced = await client.put(
+        f"/api/v1/challenges/{challenge_id}/rubric",
+        headers=organizer_headers(),
+        json={
+            "specification": {"body": "Describe retries and logs."},
+            "evaluation_criteria": [
+                {
+                    "name": "Logging",
+                    "description": "Shown to participants.",
+                    "weight": 2,
+                    "match_terms": ["structured log"],
+                }
+            ],
+        },
+    )
+    assert replaced.status_code == 200
+    body = replaced.json()
+    assert body["specification"]["body"] == "Describe retries and logs."
+    assert body["evaluation_criteria"][0]["name"] == "Logging"
+    assert body["evaluation_criteria"][0]["match_terms"] == ["structured log"]
+
+    await client.post(
+        f"/api/v1/hackathons/{hackathon['id']}/publish",
+        headers=organizer_headers(),
+    )
+    await client.post(
+        f"/api/v1/challenges/{challenge_id}/publish",
+        headers=organizer_headers(),
+    )
+    locked = await client.put(
+        f"/api/v1/challenges/{challenge_id}/rubric",
+        headers=organizer_headers(),
+        json={
+            "specification": {"body": "Too late."},
+            "evaluation_criteria": [
+                {
+                    "name": "Logging",
+                    "description": "Shown to participants.",
+                    "weight": 2,
+                    "match_terms": ["log"],
+                }
+            ],
+        },
+    )
+    assert locked.status_code == 422
+
+
+async def test_rubric_term_preview_uses_the_description_when_terms_are_blank(client):
+    preview = await client.post(
+        "/api/v1/organizer/rubric-terms",
+        headers=organizer_headers(),
+        json={"name": "Retry", "description": "Client retries failed calls", "match_terms": []},
+    )
+    assert preview.status_code == 200
+    assert preview.json()["scored_terms"] == ["retry", "client", "retries", "failed", "calls"]
+    denied = await client.post(
+        "/api/v1/organizer/rubric-terms",
+        headers=participant_headers(),
+        json={"name": "Retry", "description": "Client retries failed calls"},
+    )
+    assert denied.status_code == 403
+
+
 async def test_create_retrieve_and_list_submissions(client):
     challenge = await published_challenge(client)
     created = await client.post(

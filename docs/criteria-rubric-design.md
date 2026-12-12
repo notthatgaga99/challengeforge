@@ -1,7 +1,7 @@
 # Criteria rubric
 
 **Status:** KEEP — weighted term coverage, legacy evaluator path  
-**ADR:** `docs/adr/0023-criteria-rubric.md`
+**ADR:** `docs/adr/0023-criteria-rubric.md`, amended by `docs/adr/0025-authored-match-terms.md`
 
 ## 1. Problem
 
@@ -10,24 +10,29 @@ the challenge, so the leaderboard could not be explained.
 
 ## 2. Decision
 
-1. Terms are the distinct words of length ≥ 2 in the criterion name and
-   description, minus a small stopword list.
-2. A term matches when it appears in the artifact text. Matching is
-   case-insensitive and whole-token.
-3. `score = nearest integer of 100 × Σ(coverage × weight) / Σ(weight)`.
-4. The breakdown is `criteria[]` on the evaluation response: name, weight,
-   matched, missing.
-5. Binary blobs (a NUL in the first 1 KiB) and absent artifacts contribute
+1. When the organizer writes match terms, those terms are the answer key.
+   The description is what participants read and is not tokenized.
+2. When match terms are empty, terms are still the distinct words of length
+   ≥ 2 in the name and description, minus a small stopword list.
+3. A term matches when its words appear in order as whole tokens. A regular
+   plural folds onto the singular. `retries` counts for `retry`. `article`
+   does not count for `art`.
+4. `score = nearest integer of 100 × Σ(coverage × weight) / Σ(weight)`.
+5. The breakdown is `criteria[]` on the evaluation response: name, weight,
+   matched, missing. Matched and missing show the organizer's terms.
+6. Binary blobs (a NUL in the first 1 KiB) and absent artifacts contribute
    no text, so every term is missing and the score is 0.
-6. Progressive and synthetic experiment modes keep their own scores.
+7. Progressive and synthetic experiment modes keep their own scores.
+8. A draft rubric can be replaced. A published rubric stays fixed.
 
 ## 3. How criteria are defined
 
-The organizer form sends the same list the API already stores. Up to 20
-criteria, each weight from 1 to 100, names unique ignoring case. The rubric
-still matches whole tokens. A prefix rule (`retry` inside `retries`) would
-mark unrelated words once write-ups get longer, so it is not used.
+The organizer form sends up to 20 criteria. Each weight is from 1 to 100.
+Names are unique ignoring case. Each criterion has up to 12 terms, one word
+or phrase per line. "Suggest from description" fills those lines from the
+same split the fallback scorer uses, and the organizer can edit them before
+save. The challenge page lists the terms that count.
 
 ## 4. Non-goals
 
-Synonyms, embeddings, partial credit inside a word, human review queues.
+Synonyms, embeddings, prefixes inside a word, human review queues.

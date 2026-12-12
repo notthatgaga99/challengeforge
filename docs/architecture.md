@@ -60,8 +60,8 @@ CREATED --> FAILED
 `SUBMITTED`, `CANCELLED`, and `FAILED` are terminal for the submission itself.
 On `SUBMITTED`, an **Evaluation** is created `QUEUED` in the same transaction.
 Workers then drive `QUEUED → RUNNING → SUCCEEDED|FAILED`. The legacy product
-score is a weighted term rubric over the challenge criteria and the artifact
-text (ADR 0023). See [`evaluation-pipeline.md`](evaluation-pipeline.md).
+score is a weighted term rubric over the terms on each criterion and the
+artifact text (ADR 0023, ADR 0025). See [`evaluation-pipeline.md`](evaluation-pipeline.md).
 
 Participants may have **many** submissions per challenge (history). Duplicate *attempts* from retries are a different problem; see idempotency below.
 

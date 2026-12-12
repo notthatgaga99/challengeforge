@@ -53,6 +53,8 @@ class EvaluationCriterion:
     name: str
     description: str
     weight: int
+    # Empty means the scorer still derives words from the name and description.
+    match_terms: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

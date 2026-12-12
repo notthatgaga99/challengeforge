@@ -26,6 +26,8 @@ class EvaluationCriterionRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(min_length=1, max_length=500)
     weight: int = Field(default=1, ge=1, le=100)
+    # Empty keeps the older derivation from name and description.
+    match_terms: list[str] = Field(default_factory=list, max_length=12)
 
 
 class ChallengeSpecificationRequest(BaseModel):
@@ -47,6 +49,25 @@ class EvaluationCriterionResponse(BaseModel):
     name: str
     description: str
     weight: int
+    match_terms: list[str] = Field(default_factory=list)
+    scored_terms: list[str] = Field(default_factory=list)
+
+
+class ChallengeRubricUpdateRequest(BaseModel):
+    specification: ChallengeSpecificationRequest
+    evaluation_criteria: list[EvaluationCriterionRequest] = Field(
+        min_length=1, max_length=MAX_EVALUATION_CRITERIA
+    )
+
+
+class RubricTermsRequest(BaseModel):
+    name: str = ""
+    description: str = ""
+    match_terms: list[str] = Field(default_factory=list, max_length=12)
+
+
+class RubricTermsResponse(BaseModel):
+    scored_terms: list[str]
 
 
 class ChallengeSpecificationResponse(BaseModel):

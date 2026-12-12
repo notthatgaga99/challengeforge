@@ -27,6 +27,21 @@
   </form>
 
   <div class="card">
+    <h2>Edit draft rubric</h2>
+    <p class="hint">Published challenges keep the terms that produced their scores. Load a draft to change what counts.</p>
+    <label>Draft challenge
+      <select id="edit-challenge"></select>
+    </label>
+    <button id="load-rubric" type="button" class="secondary">Load rubric</button>
+    <form id="rubric-form" hidden>
+      <label>Specification <textarea name="specification" required rows="6"></textarea></label>
+      <div id="edit-criteria-list"></div>
+      <button id="edit-add-criterion" type="button" class="secondary">Add criterion</button>
+      <button type="submit">Save rubric</button>
+    </form>
+  </div>
+
+  <div class="card">
     <h2>Publish</h2>
     <label>Draft hackathon
       <select id="publish-hackathon"></select>
@@ -57,32 +72,94 @@
 
     document.getElementById("refresh-queue-btn").onclick = () => refreshQueue();
 
-    const criteriaList = document.getElementById("criteria-list");
-    const addCriterion = document.getElementById("add-criterion");
-    const MAX_CRITERIA = 20;
+    function bindCriteriaEditor(list, addButton) {
+      const MAX_CRITERIA = 20;
 
-    function addCriterionRow() {
-      if (criteriaList.children.length >= MAX_CRITERIA) return;
-      const row = document.createElement("fieldset");
-      row.className = "criterion-row";
-      row.innerHTML = `
-        <legend>Criterion</legend>
-        <label>Name <input name="criterion_name" required maxlength="120"></label>
-        <label>What to look for <input name="criterion_description" required maxlength="500"></label>
-        <label>Weight <input name="weight" type="number" min="1" max="100" value="1" required></label>
-        <button type="button" class="secondary remove-criterion">Remove</button>
-      `;
-      row.querySelector(".remove-criterion").addEventListener("click", () => {
-        if (criteriaList.children.length === 1) return;
-        row.remove();
-        addCriterion.disabled = false;
+      function addRow(values = {}) {
+        if (list.children.length >= MAX_CRITERIA) return;
+        const authored = values.match_terms && values.match_terms.length
+          ? values.match_terms
+          : (values.scored_terms || []);
+        const row = document.createElement("fieldset");
+        row.className = "criterion-row";
+        row.innerHTML = `
+          <legend>Criterion</legend>
+          <label>Name <input name="criterion_name" required maxlength="120"></label>
+          <label>What to look for <input name="criterion_description" required maxlength="500"></label>
+          <label>Weight <input name="weight" type="number" min="1" max="100" value="1" required></label>
+          <label>Terms that count
+            <textarea name="match_terms" required rows="3" placeholder="One word or phrase per line"></textarea>
+          </label>
+          <p class="hint">retries counts for retry. article does not count for art.</p>
+          <button type="button" class="secondary suggest-terms">Suggest from description</button>
+          <button type="button" class="secondary remove-criterion">Remove</button>
+        `;
+        row.querySelector("[name=criterion_name]").value = values.name || "";
+        row.querySelector("[name=criterion_description]").value = values.description || "";
+        row.querySelector("[name=weight]").value = String(values.weight || 1);
+        row.querySelector("[name=match_terms]").value = authored.join("\n");
+        row.querySelector(".remove-criterion").addEventListener("click", () => {
+          if (list.children.length === 1) return;
+          row.remove();
+          addButton.disabled = false;
+        });
+        list.appendChild(row);
+        addButton.disabled = list.children.length >= MAX_CRITERIA;
+      }
+
+      addButton.addEventListener("click", () => addRow());
+      list.addEventListener("click", async (ev) => {
+        const button = ev.target.closest(".suggest-terms");
+        if (!button) return;
+        const row = button.closest(".criterion-row");
+        const preview = await CF.api("/api/v1/organizer/rubric-terms", {
+          method: "POST",
+          body: JSON.stringify({
+            name: row.querySelector("[name=criterion_name]").value,
+            description: row.querySelector("[name=criterion_description]").value,
+            match_terms: [],
+          }),
+        });
+        const terms = preview.scored_terms || [];
+        if (!terms.length) {
+          CF.banner("Write a name and description first, then suggest terms.", true);
+          return;
+        }
+        row.querySelector("[name=match_terms]").value = terms.join("\n");
       });
-      criteriaList.appendChild(row);
-      addCriterion.disabled = criteriaList.children.length >= MAX_CRITERIA;
+
+      return {
+        addRow,
+        reset() {
+          list.replaceChildren();
+          addRow();
+        },
+        load(criteria) {
+          list.replaceChildren();
+          addButton.disabled = false;
+          for (const item of (criteria.length ? criteria : [{}])) addRow(item);
+        },
+        read() {
+          return [...list.querySelectorAll(".criterion-row")].map((row) => ({
+            name: row.querySelector("[name=criterion_name]").value.trim(),
+            description: row.querySelector("[name=criterion_description]").value.trim(),
+            weight: Number(row.querySelector("[name=weight]").value),
+            match_terms: row.querySelector("[name=match_terms]").value
+              .split("\n").map((line) => line.trim()).filter(Boolean),
+          }));
+        },
+      };
     }
 
-    addCriterion.addEventListener("click", addCriterionRow);
-    addCriterionRow();
+    const criteriaEditor = bindCriteriaEditor(
+      document.getElementById("criteria-list"),
+      document.getElementById("add-criterion"),
+    );
+    criteriaEditor.addRow();
+    const rubricEditor = bindCriteriaEditor(
+      document.getElementById("edit-criteria-list"),
+      document.getElementById("edit-add-criterion"),
+    );
 
     document.getElementById("hackathon-form").addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -97,11 +174,11 @@
       ev.preventDefault();
       const form = new FormData(ev.target);
       const hackathonId = form.get("hackathon_id");
-      const evaluation_criteria = [...criteriaList.querySelectorAll(".criterion-row")].map((row) => ({
-        name: row.querySelector("[name=criterion_name]").value.trim(),
-        description: row.querySelector("[name=criterion_description]").value.trim(),
-        weight: Number(row.querySelector("[name=weight]").value),
-      }));
+      const evaluation_criteria = criteriaEditor.read();
+      if (evaluation_criteria.some((item) => item.match_terms.length === 0)) {
+        CF.banner("Each criterion needs at least one term that counts.", true);
+        return;
+      }
       const payload = {
         title: form.get("title"),
         description: form.get("description"),
@@ -115,9 +192,35 @@
       });
       CF.banner("Challenge created as draft.");
       ev.target.reset();
-      criteriaList.replaceChildren();
-      addCriterionRow();
+      criteriaEditor.reset();
       await refreshSelects();
+    });
+
+    document.getElementById("load-rubric").onclick = async () => {
+      const id = document.getElementById("edit-challenge").value;
+      if (!id) return;
+      const challenge = await CF.api(`/api/v1/challenges/${id}`);
+      document.querySelector("#rubric-form [name=specification]").value = challenge.specification.body;
+      rubricEditor.load(challenge.evaluation_criteria);
+      document.getElementById("rubric-form").hidden = false;
+    };
+    document.getElementById("rubric-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const id = document.getElementById("edit-challenge").value;
+      if (!id) return;
+      const evaluation_criteria = rubricEditor.read();
+      if (evaluation_criteria.some((item) => item.match_terms.length === 0)) {
+        CF.banner("Each criterion needs at least one term that counts.", true);
+        return;
+      }
+      await CF.api(`/api/v1/challenges/${id}/rubric`, {
+        method: "PUT",
+        body: JSON.stringify({
+          specification: { body: ev.target.specification.value },
+          evaluation_criteria,
+        }),
+      });
+      CF.banner("Draft rubric saved.");
     });
 
     document.getElementById("publish-hackathon-btn").onclick = async () => {
@@ -148,7 +251,12 @@
       const challenges = await CF.api(`/api/v1/hackathons/${h.id}/challenges`);
       for (const c of challenges) if (c.status === "draft") drafts.push(c);
     }
-    pubC.innerHTML = drafts.map(c => `<option value="${c.id}">${CF.esc(c.title)}</option>`).join("");
+    const options = drafts.map(c => `<option value="${c.id}">${CF.esc(c.title)}</option>`).join("");
+    pubC.innerHTML = options;
+    const editC = document.getElementById("edit-challenge");
+    const selected = editC.value;
+    editC.innerHTML = options;
+    if (selected && drafts.some((c) => c.id === selected)) editC.value = selected;
   }
 
   async function refreshQueue() {

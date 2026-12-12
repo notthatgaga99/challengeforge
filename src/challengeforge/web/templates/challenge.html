@@ -32,7 +32,7 @@
       <h2>Constraints</h2>
       <p>${CF.esc(c.constraints || "None specified.")}</p>
       <h2>Evaluation criteria</h2>
-      <ul>${c.evaluation_criteria.map(e => `<li><strong>${CF.esc(e.name)}</strong> (weight ${e.weight}) — ${CF.esc(e.description)}</li>`).join("")}</ul>
+      <ul>${c.evaluation_criteria.map(e => `<li><strong>${CF.esc(e.name)}</strong> (weight ${e.weight}) — ${CF.esc(e.description)}<div class="hint">Terms that count: ${CF.esc((e.scored_terms || []).join(", ") || "none")}</div></li>`).join("")}</ul>
     `;
     const me = CF.currentUser;
     const form = document.getElementById("submit-form");

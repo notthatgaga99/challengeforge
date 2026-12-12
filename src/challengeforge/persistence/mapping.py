@@ -77,6 +77,9 @@ def challenge_to_domain(row: ChallengeRow) -> Challenge:
                 name=c.name,
                 description=c.description,
                 weight=c.weight,
+                match_terms=tuple(
+                    line.strip() for line in (c.match_terms or "").splitlines() if line.strip()
+                ),
             )
             for c in sorted(row.evaluation_criteria, key=lambda item: item.name)
         ],

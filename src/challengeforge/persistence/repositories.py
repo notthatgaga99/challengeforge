@@ -191,7 +191,7 @@ class ChallengeRepository:
         description: str,
         constraints: str,
         specification_body: str,
-        criteria: list[tuple[str, str, int]],
+        criteria: list[tuple[str, str, int, tuple[str, ...]]],
     ) -> Challenge:
         now = utcnow()
         row = ChallengeRow(
@@ -214,11 +214,41 @@ class ChallengeRepository:
                     name=name,
                     description=description_,
                     weight=weight,
+                    match_terms="\n".join(match_terms),
                 )
-                for name, description_, weight in criteria
+                for name, description_, weight, match_terms in criteria
             ],
         )
         self.session.add(row)
+        await self.session.flush()
+        return challenge_to_domain(row)
+
+    async def replace_rubric(
+        self,
+        challenge_id: UUID,
+        *,
+        specification_body: str,
+        criteria: list[tuple[str, str, int, tuple[str, ...]]],
+    ) -> Challenge:
+        row = await self.get_row(challenge_id)
+        assert row is not None
+        now = utcnow()
+        row.evaluation_criteria.clear()
+        await self.session.flush()
+        for name, description_, weight, match_terms in criteria:
+            row.evaluation_criteria.append(
+                EvaluationCriterionRow(
+                    id=uuid4(),
+                    name=name,
+                    description=description_,
+                    weight=weight,
+                    match_terms="\n".join(match_terms),
+                )
+            )
+        if row.specification is not None:
+            row.specification.body = specification_body
+            row.specification.updated_at = now
+        row.updated_at = now
         await self.session.flush()
         return challenge_to_domain(row)
 

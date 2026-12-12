@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from challengeforge.application import UnitOfWork, require_non_empty, require_organizer
+from challengeforge.application.rubric import normalize_match_terms
 from challengeforge.domain.enums import ChallengeStatus, HackathonStatus
 from challengeforge.domain.exceptions import NotFoundError, PermissionDenied, ValidationFailed
 from challengeforge.domain.models import (
@@ -51,7 +52,7 @@ class ChallengeService:
         description: str,
         constraints: str,
         specification_body: str,
-        criteria: list[tuple[str, str, int]],
+        criteria: list[tuple[str, str, int, tuple[str, ...]]],
     ) -> Challenge:
         require_organizer(actor)
         hackathon = await self.uow.hackathons.get(hackathon_id)
@@ -62,29 +63,7 @@ class ChallengeService:
         title = require_non_empty(title, "title")
         description = require_non_empty(description, "description")
         specification_body = require_non_empty(specification_body, "specification")
-        if len(criteria) > MAX_EVALUATION_CRITERIA:
-            raise ValidationFailed(
-                f"A challenge can have at most {MAX_EVALUATION_CRITERIA} evaluation criteria."
-            )
-        parsed: list[tuple[str, str, int]] = []
-        seen: set[str] = set()
-        for name, criterion_description, weight in criteria:
-            if weight < 1 or weight > MAX_CRITERION_WEIGHT:
-                raise ValidationFailed(
-                    f"Evaluation criterion weight must be from 1 to {MAX_CRITERION_WEIGHT}."
-                )
-            cleaned_name = require_non_empty(name, "criterion name")
-            key = cleaned_name.casefold()
-            if key in seen:
-                raise ValidationFailed("Evaluation criterion names must be unique.")
-            seen.add(key)
-            parsed.append(
-                (
-                    cleaned_name,
-                    require_non_empty(criterion_description, "criterion description"),
-                    weight,
-                )
-            )
+        parsed = self._validated_criteria(criteria)
         challenge = await self.uow.challenges.add(
             hackathon_id=hackathon_id,
             title=title,
@@ -139,6 +118,67 @@ class ChallengeService:
         )
         await self.uow.session.commit()
         return closed
+
+    async def replace_draft_rubric(
+        self,
+        actor: CurrentUser,
+        challenge_id: UUID,
+        *,
+        specification_body: str,
+        criteria: list[tuple[str, str, int, tuple[str, ...]]],
+    ) -> Challenge:
+        """Replace the answer key before anyone can be scored against it."""
+        require_organizer(actor)
+        challenge = await self.uow.challenges.get(challenge_id)
+        if challenge is None:
+            raise NotFoundError("Challenge not found.")
+        hackathon = await self.uow.hackathons.get(challenge.hackathon_id)
+        if hackathon is None or hackathon.organizer_id != actor.id:
+            raise PermissionDenied("Only the creating organizer may edit this challenge.")
+        if challenge.status != ChallengeStatus.DRAFT:
+            raise ValidationFailed(
+                "Only a draft challenge can change its rubric. Published scores stay tied to the terms that produced them."
+            )
+        specification_body = require_non_empty(specification_body, "specification")
+        parsed = self._validated_criteria(criteria)
+        if not parsed:
+            raise ValidationFailed("A draft rubric needs at least one evaluation criterion.")
+        updated = await self.uow.challenges.replace_rubric(
+            challenge_id,
+            specification_body=specification_body,
+            criteria=parsed,
+        )
+        await self.uow.session.commit()
+        return updated
+
+    def _validated_criteria(
+        self, criteria: list[tuple[str, str, int, tuple[str, ...]]]
+    ) -> list[tuple[str, str, int, tuple[str, ...]]]:
+        if len(criteria) > MAX_EVALUATION_CRITERIA:
+            raise ValidationFailed(
+                f"A challenge can have at most {MAX_EVALUATION_CRITERIA} evaluation criteria."
+            )
+        parsed: list[tuple[str, str, int, tuple[str, ...]]] = []
+        seen: set[str] = set()
+        for name, criterion_description, weight, match_terms in criteria:
+            if weight < 1 or weight > MAX_CRITERION_WEIGHT:
+                raise ValidationFailed(
+                    f"Evaluation criterion weight must be from 1 to {MAX_CRITERION_WEIGHT}."
+                )
+            cleaned_name = require_non_empty(name, "criterion name")
+            key = cleaned_name.casefold()
+            if key in seen:
+                raise ValidationFailed("Evaluation criterion names must be unique.")
+            seen.add(key)
+            parsed.append(
+                (
+                    cleaned_name,
+                    require_non_empty(criterion_description, "criterion description"),
+                    weight,
+                    normalize_match_terms(match_terms),
+                )
+            )
+        return parsed
 
     async def list_submissions(
         self, actor: CurrentUser, challenge_id: UUID
